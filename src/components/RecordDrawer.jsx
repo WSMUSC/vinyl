@@ -23,8 +23,11 @@ import { VINYL_COLORS } from '../utils/vinylThemes';
 import { buildSearchLinks, parseStreamEmbed } from '../utils/streamEmbed';
 import { lookupTrackPreviewUrl } from '../utils/appleMusicSearch';
 
-const FADE_SEC = 1.0;
-const TRIGGER_BEFORE_END_SEC = 1.3;
+const MEDLEY_CROSSFADE_SEC = 1.5;
+const TRIGGER_BEFORE_END_SEC = 1.8;
+const SKIP_FADE_SEC = 0.35;
+const DROP_FADE_SEC = 0.3;
+const LIFT_FADE_SEC = 0.15;
 const SILENT_WAV =
   'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
@@ -132,7 +135,7 @@ export default function RecordDrawer({
       ) {
         const startVol = activeDeck.volume;
         const startTime = performance.now();
-        const fadeMs = FADE_SEC * 1000;
+        const fadeMs = LIFT_FADE_SEC * 1000;
         fadeTimerRef.current = setInterval(() => {
           const t = Math.min(1, (performance.now() - startTime) / fadeMs);
           try {
@@ -257,7 +260,7 @@ export default function RecordDrawer({
           if (canFadeIn) {
             cancelFade();
             const startTime = performance.now();
-            const fadeMs = FADE_SEC * 1000;
+            const fadeMs = DROP_FADE_SEC * 1000;
             fadeTimerRef.current = setInterval(() => {
               const t = Math.min(1, (performance.now() - startTime) / fadeMs);
               try {
@@ -330,7 +333,7 @@ export default function RecordDrawer({
 
         if (canVolumeFade) {
           crossfadingRef.current = hasOutgoing;
-          const fadeMs = (crossfadeSec > 0 ? crossfadeSec : FADE_SEC) * 1000;
+          const fadeMs = (crossfadeSec > 0 ? crossfadeSec : DROP_FADE_SEC) * 1000;
           const startTime = performance.now();
           const outStartVol = hasOutgoing ? currentDeck.volume : 0;
 
@@ -361,7 +364,8 @@ export default function RecordDrawer({
             }
           }, 30);
         } else if (hasOutgoing) {
-          // On iOS (hardware volume), overlap for 1 second then stop outgoing deck cleanly
+          // On iOS (hardware volume), overlap smoothly then stop outgoing deck cleanly
+          const overlapMs = (crossfadeSec > 0 ? crossfadeSec : SKIP_FADE_SEC) * 1000;
           crossfadingRef.current = true;
           fadeTimerRef.current = setTimeout(() => {
             cancelFade();
@@ -369,7 +373,7 @@ export default function RecordDrawer({
             currentDeck.pause();
             isSwitchingTrackRef.current = false;
             prefetchNextTrack(idx);
-          }, FADE_SEC * 1000);
+          }, overlapMs);
         } else {
           currentDeck.pause();
           prefetchNextTrack(idx);
@@ -383,12 +387,12 @@ export default function RecordDrawer({
     [record, tracks, getDeck, resolvePreviewUrl, prefetchNextTrack, cancelFade],
   );
 
-  // Trigger continuous 1-second crossfade into the next track
+  // Trigger continuous 1.5-second crossfade into the next track
   const triggerNextCrossfade = useCallback(() => {
     if (!isSpinningRef.current || crossfadingRef.current || tracks.length === 0) return;
     const nextIdx = (selectedTrackIndexRef.current + 1) % tracks.length;
     crossfadingRef.current = true;
-    playTrackIndex(nextIdx, { crossfadeSec: FADE_SEC });
+    playTrackIndex(nextIdx, { crossfadeSec: MEDLEY_CROSSFADE_SEC });
   }, [tracks.length, playTrackIndex]);
 
   // Reset state when switching records
@@ -537,7 +541,7 @@ export default function RecordDrawer({
     onClose();
   };
 
-  // Drop needle = spin + 1s fade-in play; Lift needle = 1s fade-out stop
+  // Drop needle = spin + 0.3s soft fade-in; Lift needle = 0.15s crisp anti-click stop
   const handleToggleSpin = () => {
     if (isSpinning) {
       setIsSpinning(false);
@@ -549,17 +553,17 @@ export default function RecordDrawer({
       if (record.status !== 'wantlist') {
         onLogSpin(record.id);
       }
-      playTrackIndex(selectedTrackIndex, { resumeCurrent: true, crossfadeSec: FADE_SEC });
+      playTrackIndex(selectedTrackIndex, { resumeCurrent: true, crossfadeSec: DROP_FADE_SEC });
     }
   };
 
-  // Manual track switch (prev / next / dropdown) smoothly crossfades 1s if already playing
+  // Manual track switch (prev / next / dropdown) smoothly crossfades 0.35s if already playing
   const handleSelectTrackIndex = (nextIdx) => {
     unlockBothDecks();
     setSelectedTrackIndex(nextIdx);
     setElapsed(0);
     if (isSpinning) {
-      playTrackIndex(nextIdx, { crossfadeSec: FADE_SEC });
+      playTrackIndex(nextIdx, { crossfadeSec: SKIP_FADE_SEC });
     } else {
       stopAllDecks(false);
     }
@@ -794,7 +798,7 @@ export default function RecordDrawer({
                                 setIsSpinning(true);
                                 isSpinningRef.current = true;
                                 playTrackIndex(globalIdx, {
-                                  crossfadeSec: FADE_SEC,
+                                  crossfadeSec: isSpinning ? SKIP_FADE_SEC : DROP_FADE_SEC,
                                 });
                               }
                             }}
