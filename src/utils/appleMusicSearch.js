@@ -87,11 +87,11 @@ function extractAppleMusicAlbumId(input) {
   return match ? match[1] : null;
 }
 
-async function searchViaItunes(q) {
+async function searchViaItunes(q, limit = 15) {
   const albumId = extractAppleMusicAlbumId(q);
   const url = albumId
     ? `https://itunes.apple.com/lookup?id=${encodeURIComponent(albumId)}&entity=album`
-    : `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=album&limit=15`;
+    : `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=album&limit=${limit}`;
 
   const data = await fetchItunesJson(url);
   const results = Array.isArray(data?.results) ? data.results : [];
@@ -112,8 +112,8 @@ async function searchViaItunes(q) {
     }));
 }
 
-async function searchViaDeezer(q) {
-  const url = `https://api.deezer.com/search/album?q=${encodeURIComponent(q)}&limit=15&output=jsonp`;
+async function searchViaDeezer(q, limit = 15) {
+  const url = `https://api.deezer.com/search/album?q=${encodeURIComponent(q)}&limit=${limit}&output=jsonp`;
   const data = await fetchJsonp(url, 'callback');
   const results = Array.isArray(data?.data) ? data.data : [];
 
@@ -131,16 +131,16 @@ async function searchViaDeezer(q) {
   }));
 }
 
-export async function searchAppleMusicAlbums(query) {
+export async function searchAppleMusicAlbums(query, limit = 15) {
   const q = query.trim();
   if (!q) return [];
 
   try {
-    return await searchViaItunes(q);
+    return await searchViaItunes(q, limit);
   } catch {
     // iOS Safari standalone PWA or content blockers may block itunes.apple.com;
     // automatically fall back to Deezer JSONP (which works reliably in iOS WebKit).
-    return await searchViaDeezer(q);
+    return await searchViaDeezer(q, limit);
   }
 }
 

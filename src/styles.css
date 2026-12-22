@@ -1885,6 +1885,30 @@ button {
   flex-shrink: 0;
 }
 
+.load-more-btn {
+  width: 100%;
+  padding: 9px 12px;
+  margin-top: 2px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: center;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.load-more-btn:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink);
+}
+
+.discogs-count-note {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
 .modal-top-grid {
   display: grid;
   grid-template-columns: 180px 1fr;

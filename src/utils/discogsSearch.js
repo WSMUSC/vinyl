@@ -54,15 +54,15 @@ export function mapDiscogsColorToPreset(text = '') {
   return null;
 }
 
-export async function searchDiscogsVinyl(query, token) {
+export async function searchDiscogsVinyl(query, token, page = 1) {
   const q = (query || '').trim();
   const tok = (token || '').trim();
-  if (!q) return [];
+  if (!q) return { items: [], page: 1, totalPages: 1, totalItems: 0 };
   if (!tok) throw new Error('Please enter your free Discogs Personal Access Token first.');
 
   const url = `https://api.discogs.com/database/search?q=${encodeURIComponent(
     q,
-  )}&type=release&format=vinyl&per_page=25&token=${encodeURIComponent(tok)}`;
+  )}&type=release&format=vinyl&per_page=25&page=${page}&token=${encodeURIComponent(tok)}`;
 
   const res = await fetch(url, { mode: 'cors', credentials: 'omit' });
   if (res.status === 401) {
@@ -72,9 +72,10 @@ export async function searchDiscogsVinyl(query, token) {
     throw new Error(`Discogs error (HTTP ${res.status}).`);
   }
   const data = await res.json();
-  const items = Array.isArray(data?.results) ? data.results : [];
+  const rawItems = Array.isArray(data?.results) ? data.results : [];
+  const pagination = data?.pagination || {};
 
-  return items.map((item) => ({
+  const items = rawItems.map((item) => ({
     id: item.id,
     title: item.title || '',
     year: item.year ? Number(item.year) : null,
@@ -84,6 +85,13 @@ export async function searchDiscogsVinyl(query, token) {
     formats: Array.isArray(item.format) ? item.format.join(', ') : '',
     thumb: item.thumb || item.cover_image || '',
   }));
+
+  return {
+    items,
+    page: pagination.page || page,
+    totalPages: pagination.pages || 1,
+    totalItems: pagination.items || items.length,
+  };
 }
 
 export async function fetchDiscogsReleaseDetails(releaseId, token) {

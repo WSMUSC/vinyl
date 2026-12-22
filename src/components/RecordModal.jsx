@@ -81,6 +81,7 @@ export default function RecordModal({
   // Apple Music auto-fill search state
   const [amQuery, setAmQuery] = useState('');
   const [amResults, setAmResults] = useState([]);
+  const [amLimit, setAmLimit] = useState(15);
   const [amSearching, setAmSearching] = useState(false);
   const [amFillingId, setAmFillingId] = useState(null);
   const [amError, setAmError] = useState('');
@@ -91,6 +92,9 @@ export default function RecordModal({
   const [discogsToken, setDiscogsTokenState] = useState(() => getDiscogsToken());
   const [discogsTokenInput, setDiscogsTokenInput] = useState(() => getDiscogsToken());
   const [discogsResults, setDiscogsResults] = useState([]);
+  const [discogsPage, setDiscogsPage] = useState(1);
+  const [discogsTotalPages, setDiscogsTotalPages] = useState(1);
+  const [discogsTotalItems, setDiscogsTotalItems] = useState(0);
   const [discogsPhotos, setDiscogsPhotos] = useState([]);
   const [discogsSearching, setDiscogsSearching] = useState(false);
   const [discogsLoadingId, setDiscogsLoadingId] = useState(null);
@@ -101,6 +105,7 @@ export default function RecordModal({
     setUploadError('');
     setAmQuery('');
     setAmResults([]);
+    setAmLimit(15);
     setAmError('');
     setAmSearching(false);
     setAmFillingId(null);
@@ -110,6 +115,9 @@ export default function RecordModal({
     setDiscogsOpen(false);
     setDiscogsQuery('');
     setDiscogsResults([]);
+    setDiscogsPage(1);
+    setDiscogsTotalPages(1);
+    setDiscogsTotalItems(0);
     setDiscogsPhotos([]);
     setDiscogsError('');
     setDiscogsSearching(false);
@@ -156,13 +164,14 @@ export default function RecordModal({
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleAppleMusicSearch = async () => {
+  const handleAppleMusicSearch = async (nextLimit = 15) => {
     const q = amQuery.trim();
     if (!q) return;
     setAmSearching(true);
     setAmError('');
+    setAmLimit(nextLimit);
     try {
-      const results = await searchAppleMusicAlbums(q);
+      const results = await searchAppleMusicAlbums(q, nextLimit);
       setAmResults(results);
       if (results.length === 0) {
         setAmError('No matching albums found on Apple Music.');
@@ -234,7 +243,12 @@ export default function RecordModal({
     }
   };
 
-  const runDiscogsSearch = async (tokenToUse = discogsToken, customQuery = null) => {
+  const runDiscogsSearch = async (
+    tokenToUse = discogsToken,
+    customQuery = null,
+    page = 1,
+    append = false,
+  ) => {
     const q = (customQuery !== null ? customQuery : `${form.artist} ${form.title}`).trim();
     if (!q) {
       setDiscogsError('Enter an album title or artist first.');
@@ -248,11 +262,18 @@ export default function RecordModal({
     setDiscogsOpen(true);
     setDiscogsSearching(true);
     setDiscogsError('');
-    setDiscogsPhotos([]);
+    if (!append) setDiscogsPhotos([]);
     try {
-      const items = await searchDiscogsVinyl(q, tokenToUse);
-      setDiscogsResults(items);
-      if (items.length === 0) {
+      const { items, page: resPage, totalPages, totalItems } = await searchDiscogsVinyl(
+        q,
+        tokenToUse,
+        page,
+      );
+      setDiscogsResults((prev) => (append ? [...prev, ...items] : items));
+      setDiscogsPage(resPage);
+      setDiscogsTotalPages(totalPages);
+      setDiscogsTotalItems(totalItems);
+      if (!append && items.length === 0) {
         setDiscogsError('No vinyl pressings found on Discogs for that query.');
       }
     } catch (err) {
@@ -403,7 +424,7 @@ export default function RecordModal({
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
-                        handleAppleMusicSearch();
+                        handleAppleMusicSearch(15);
                       }
                     }}
                   />
@@ -411,7 +432,7 @@ export default function RecordModal({
                 <button
                   type="button"
                   className="btn btn--secondary btn--sm"
-                  onClick={handleAppleMusicSearch}
+                  onClick={() => handleAppleMusicSearch(15)}
                   disabled={amSearching || !amQuery.trim()}
                 >
                   {amSearching ? <Loader2 size={14} className="spin-slow" /> : 'Search'}
@@ -448,6 +469,16 @@ export default function RecordModal({
                       </span>
                     </button>
                   ))}
+                  {amResults.length >= amLimit && amLimit < 100 && (
+                    <button
+                      type="button"
+                      className="load-more-btn"
+                      onClick={() => handleAppleMusicSearch(Math.min(100, amLimit + 25))}
+                      disabled={amSearching}
+                    >
+                      {amSearching ? 'Loading more…' : 'Show more results'}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -792,36 +823,60 @@ export default function RecordModal({
                           {discogsError && <p className="form-error">{discogsError}</p>}
 
                           {discogsResults.length > 0 && (
-                            <div className="am-results-list">
-                              {discogsResults.map((rel) => (
-                                <button
-                                  key={rel.id}
-                                  type="button"
-                                  className="am-result-item"
-                                  disabled={discogsLoadingId !== null}
-                                  onClick={() => handleSelectDiscogsRelease(rel)}
-                                >
-                                  {rel.thumb && (
-                                    <img src={rel.thumb} alt="" className="am-result-thumb" />
-                                  )}
-                                  <div className="am-result-info">
-                                    <div className="am-result-title">{rel.title}</div>
-                                    <div className="am-result-sub">
-                                      {[rel.year, rel.country, rel.label, rel.formats]
-                                        .filter(Boolean)
-                                        .join(' · ')}
-                                    </div>
-                                  </div>
-                                  <span className="am-result-cta">
-                                    {discogsLoadingId === rel.id ? (
-                                      <Loader2 size={13} className="spin-slow" />
-                                    ) : (
-                                      'Photos'
+                            <>
+                              <div className="discogs-count-note">
+                                Showing {discogsResults.length} of {discogsTotalItems} pressings
+                              </div>
+                              <div className="am-results-list">
+                                {discogsResults.map((rel) => (
+                                  <button
+                                    key={rel.id}
+                                    type="button"
+                                    className="am-result-item"
+                                    disabled={discogsLoadingId !== null}
+                                    onClick={() => handleSelectDiscogsRelease(rel)}
+                                  >
+                                    {rel.thumb && (
+                                      <img src={rel.thumb} alt="" className="am-result-thumb" />
                                     )}
-                                  </span>
-                                </button>
-                              ))}
-                            </div>
+                                    <div className="am-result-info">
+                                      <div className="am-result-title">{rel.title}</div>
+                                      <div className="am-result-sub">
+                                        {[rel.year, rel.country, rel.label, rel.formats]
+                                          .filter(Boolean)
+                                          .join(' · ')}
+                                      </div>
+                                    </div>
+                                    <span className="am-result-cta">
+                                      {discogsLoadingId === rel.id ? (
+                                        <Loader2 size={13} className="spin-slow" />
+                                      ) : (
+                                        'Photos'
+                                      )}
+                                    </span>
+                                  </button>
+                                ))}
+                                {discogsPage < discogsTotalPages && (
+                                  <button
+                                    type="button"
+                                    className="load-more-btn"
+                                    onClick={() =>
+                                      runDiscogsSearch(
+                                        discogsToken,
+                                        discogsQuery,
+                                        discogsPage + 1,
+                                        true,
+                                      )
+                                    }
+                                    disabled={discogsSearching}
+                                  >
+                                    {discogsSearching
+                                      ? 'Loading more…'
+                                      : `Load more pressings (${discogsTotalItems - discogsResults.length} more)`}
+                                  </button>
+                                )}
+                              </div>
+                            </>
                           )}
 
                           {discogsPhotos.length > 0 && (
