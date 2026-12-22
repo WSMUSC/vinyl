@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ImagePlus, Link2, Plus, Star, Trash2, X } from 'lucide-react';
+import { ImagePlus, Link2, Loader2, Music2, Plus, Search, Star, Trash2, X } from 'lucide-react';
 import SleeveArtwork from './SleeveArtwork';
 import {
   ART_STYLES,
@@ -12,6 +12,10 @@ import {
 } from '../utils/vinylThemes';
 import { compressImageFile } from '../utils/storage';
 import { parseStreamEmbed } from '../utils/streamEmbed';
+import {
+  fetchAppleMusicTracklist,
+  searchAppleMusicAlbums,
+} from '../utils/appleMusicSearch';
 
 function createEmptyRecord(defaultStatus = 'owned') {
   return {
@@ -52,9 +56,21 @@ export default function RecordModal({
   const [form, setForm] = useState(() => createEmptyRecord(defaultStatus));
   const [uploadError, setUploadError] = useState('');
 
+  // Apple Music auto-fill search state
+  const [amQuery, setAmQuery] = useState('');
+  const [amResults, setAmResults] = useState([]);
+  const [amSearching, setAmSearching] = useState(false);
+  const [amFillingId, setAmFillingId] = useState(null);
+  const [amError, setAmError] = useState('');
+
   useEffect(() => {
     if (!isOpen) return;
     setUploadError('');
+    setAmQuery('');
+    setAmResults([]);
+    setAmError('');
+    setAmSearching(false);
+    setAmFillingId(null);
     if (initialRecord) {
       setForm({
         ...createEmptyRecord(initialRecord.status),
@@ -82,6 +98,47 @@ export default function RecordModal({
 
   const updateField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleAppleMusicSearch = async () => {
+    const q = amQuery.trim();
+    if (!q) return;
+    setAmSearching(true);
+    setAmError('');
+    try {
+      const results = await searchAppleMusicAlbums(q);
+      setAmResults(results);
+      if (results.length === 0) {
+        setAmError('No matching albums found on Apple Music.');
+      }
+    } catch (err) {
+      setAmError(err.message || 'Could not search Apple Music.');
+    } finally {
+      setAmSearching(false);
+    }
+  };
+
+  const handleSelectAppleMusicAlbum = async (album) => {
+    setAmFillingId(album.collectionId);
+    setAmError('');
+    try {
+      const tracks = await fetchAppleMusicTracklist(album.collectionId);
+      setForm((prev) => ({
+        ...prev,
+        title: album.title || prev.title,
+        artist: album.artist || prev.artist,
+        year: album.year || prev.year,
+        genre: album.genre || prev.genre,
+        coverUrl: album.coverUrl || prev.coverUrl,
+        streamUrl: album.streamUrl || prev.streamUrl,
+        tracks: tracks.length > 0 ? tracks : prev.tracks,
+      }));
+      setAmResults([]);
+    } catch (err) {
+      setAmError(err.message || 'Filled album details, but could not load tracklist.');
+    } finally {
+      setAmFillingId(null);
+    }
   };
 
   const handleImageUpload = async (e) => {
@@ -178,6 +235,73 @@ export default function RecordModal({
 
         <form className="modal-form" onSubmit={handleSubmit}>
           <div className="modal-body">
+            {/* Apple Music Quick Auto-Fill */}
+            <div className="am-lookup-box">
+              <div className="am-lookup-head">
+                <Music2 size={14} className="inline-icon" />
+                <span>Auto-fill from Apple Music</span>
+                <span className="am-lookup-sub">
+                  Pulls cover art, year, genre, tracklist &amp; Apple Music player link
+                </span>
+              </div>
+              <div className="am-lookup-bar">
+                <div className="am-input-wrap">
+                  <Search size={14} className="am-search-icon" />
+                  <input
+                    type="text"
+                    placeholder="Search album or artist (e.g. Stevie Wonder Songs in the Key of Life)"
+                    value={amQuery}
+                    onChange={(e) => setAmQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAppleMusicSearch();
+                      }
+                    }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={handleAppleMusicSearch}
+                  disabled={amSearching || !amQuery.trim()}
+                >
+                  {amSearching ? <Loader2 size={14} className="spin-slow" /> : 'Search'}
+                </button>
+              </div>
+
+              {amError && <p className="form-error">{amError}</p>}
+
+              {amResults.length > 0 && (
+                <div className="am-results-list" role="listbox" aria-label="Apple Music matches">
+                  {amResults.map((album) => (
+                    <button
+                      key={album.collectionId}
+                      type="button"
+                      className="am-result-item"
+                      disabled={amFillingId !== null}
+                      onClick={() => handleSelectAppleMusicAlbum(album)}
+                    >
+                      <img src={album.thumbUrl} alt="" className="am-result-thumb" />
+                      <div className="am-result-info">
+                        <div className="am-result-title">{album.title}</div>
+                        <div className="am-result-sub">
+                          {album.artist} · {album.year} · {album.genre}
+                        </div>
+                      </div>
+                      <span className="am-result-cta">
+                        {amFillingId === album.collectionId ? (
+                          <Loader2 size={14} className="spin-slow" />
+                        ) : (
+                          'Use'
+                        )}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* Top section: Preview + Core fields */}
             <div className="modal-top-grid">
               <div className="modal-preview-col">

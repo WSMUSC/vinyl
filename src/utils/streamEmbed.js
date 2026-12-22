@@ -41,8 +41,10 @@ export function parseStreamEmbed(rawUrl) {
   if (host === 'music.apple.com' || host === 'embed.music.apple.com') {
     const match = url.pathname.match(/^\/([a-z]{2}\/(?:album|playlist|song)\/.+)/i);
     if (match) {
-      const embedPath = `/${match[1]}${url.search}`;
-      const isSingleTrack = url.searchParams.has('i') || url.pathname.includes('/song/');
+      const trackParam = url.searchParams.get('i');
+      const querySuffix = trackParam ? `?i=${encodeURIComponent(trackParam)}` : '';
+      const embedPath = `/${match[1]}${querySuffix}`;
+      const isSingleTrack = Boolean(trackParam) || url.pathname.includes('/song/');
       return {
         provider: 'Apple Music',
         type: isSingleTrack ? 'track' : 'album',
