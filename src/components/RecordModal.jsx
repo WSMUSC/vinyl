@@ -29,6 +29,7 @@ import {
   searchAppleMusicAlbums,
 } from '../utils/appleMusicSearch';
 import { extractCoverColors } from '../utils/extractCoverColors';
+import { findYouTubeAlbumUrl } from '../utils/youtubeLookup';
 
 function createEmptyRecord(defaultStatus = 'owned') {
   return {
@@ -76,6 +77,7 @@ export default function RecordModal({
   const [amSearching, setAmSearching] = useState(false);
   const [amFillingId, setAmFillingId] = useState(null);
   const [amError, setAmError] = useState('');
+  const [ytFinding, setYtFinding] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -85,6 +87,7 @@ export default function RecordModal({
     setAmError('');
     setAmSearching(false);
     setAmFillingId(null);
+    setYtFinding(false);
     if (initialRecord) {
       setForm({
         ...createEmptyRecord(initialRecord.status),
@@ -160,24 +163,41 @@ export default function RecordModal({
       streamUrl: album.streamUrl || prev.streamUrl,
     }));
     try {
-      const details = await fetchAlbumDetails(album);
+      const [details, ytUrl] = await Promise.all([
+        fetchAlbumDetails(album),
+        findYouTubeAlbumUrl(album.artist, album.title).catch(() => ''),
+      ]);
       setForm((prev) => ({
         ...prev,
         year: details.year || prev.year,
         genre: details.genre || prev.genre,
         label: details.label || prev.label,
+        streamUrl: ytUrl || album.streamUrl || prev.streamUrl,
         tracks: details.tracks && details.tracks.length > 0 ? details.tracks : prev.tracks,
       }));
       setAmResults([]);
-      if (album.source === 'deezer' && !album.streamUrl) {
-        setAmError(
-          'Cover & tracklist filled! To show the embedded Apple Music player, paste the album link from Apple Music (Share → Copy) in Streaming Link below.',
-        );
-      }
     } catch (err) {
       setAmError(err.message || 'Filled album details, but could not load tracklist.');
     } finally {
       setAmFillingId(null);
+    }
+  };
+
+  const handleAutoFindYouTube = async () => {
+    if (!form.title.trim() && !form.artist.trim()) return;
+    setYtFinding(true);
+    setAmError('');
+    try {
+      const ytUrl = await findYouTubeAlbumUrl(form.artist, form.title);
+      if (ytUrl) {
+        updateField('streamUrl', ytUrl);
+      } else {
+        setAmError('Could not find a matching YouTube album automatically.');
+      }
+    } catch {
+      setAmError('Could not reach YouTube search right now.');
+    } finally {
+      setYtFinding(false);
     }
   };
 
@@ -295,9 +315,9 @@ export default function RecordModal({
             <div className="am-lookup-box">
               <div className="am-lookup-head">
                 <Music2 size={14} className="inline-icon" />
-                <span>Auto-fill from Apple Music</span>
+                <span>Auto-fill Album</span>
                 <span className="am-lookup-sub">
-                  Pulls cover art, year, genre, tracklist &amp; Apple Music player link
+                  Pulls cover art, tracklist &amp; full-length YouTube album player
                 </span>
               </div>
               <div className="am-lookup-bar">
@@ -541,13 +561,25 @@ export default function RecordModal({
                 </div>
 
                 <div className="field-group">
-                  <label htmlFor="rec-stream-url">
-                    <Link2 size={12} className="inline-icon" /> Streaming Link — Spotify, Apple Music, or YouTube (optional)
-                  </label>
+                  <div className="vinyl-color-head">
+                    <label htmlFor="rec-stream-url">
+                      <Link2 size={12} className="inline-icon" /> Streaming Link — YouTube, Apple Music, or Spotify
+                    </label>
+                    {(form.title.trim() || form.artist.trim()) && (
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        onClick={handleAutoFindYouTube}
+                        disabled={ytFinding}
+                      >
+                        {ytFinding ? <Loader2 size={12} className="spin-slow" /> : 'Auto-find YouTube'}
+                      </button>
+                    )}
+                  </div>
                   <input
                     id="rec-stream-url"
                     type="url"
-                    placeholder="https://open.spotify.com/album/... or music.apple.com/... or youtu.be/..."
+                    placeholder="Auto-filled with YouTube full album, or paste Apple Music / Spotify URL"
                     value={form.streamUrl}
                     onChange={(e) => updateField('streamUrl', e.target.value)}
                   />

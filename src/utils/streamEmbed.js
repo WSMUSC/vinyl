@@ -84,21 +84,23 @@ export function parseStreamEmbed(rawUrl) {
     }
 
     if (videoId && /^[a-zA-Z0-9_-]{6,}$/.test(videoId)) {
-      const listQuery = listId ? `?list=${encodeURIComponent(listId)}` : '';
+      const params = new URLSearchParams({ playsinline: '1', rel: '0' });
+      if (listId) params.set('list', listId);
       return {
         provider: 'YouTube',
         type: listId ? 'playlist' : 'video',
-        embedUrl: `https://www.youtube.com/embed/${videoId}${listQuery}`,
+        embedUrl: `https://www.youtube.com/embed/${videoId}?${params.toString()}`,
         externalUrl: trimmed,
         height: 240,
       };
     }
 
     if (listId && /^[a-zA-Z0-9_-]{6,}$/.test(listId)) {
+      const params = new URLSearchParams({ list: listId, playsinline: '1', rel: '0' });
       return {
         provider: 'YouTube',
         type: 'playlist',
-        embedUrl: `https://www.youtube.com/embed/videoseries?list=${encodeURIComponent(listId)}`,
+        embedUrl: `https://www.youtube.com/embed/videoseries?${params.toString()}`,
         externalUrl: trimmed,
         height: 240,
       };
