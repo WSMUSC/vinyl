@@ -1,23 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Pause, Play, RotateCcw } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { fetchSyncedLyrics } from '../utils/lyricsLookup';
-
-function formatClock(sec) {
-  const s = Math.max(0, Math.floor(sec));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${m}:${String(r).padStart(2, '0')}`;
-}
 
 export default function LyricsPanel({
   record,
   selectedTrackIndex,
   onSelectTrackIndex,
   elapsed,
-  syncRunning,
-  onToggleSync,
   onSeek,
-  onReset,
+  onActiveLineChange,
 }) {
   const tracks = useMemo(() => record?.tracks || [], [record?.tracks]);
   const activeTrack = tracks[selectedTrackIndex] || tracks[0] || null;
@@ -81,6 +72,13 @@ export default function LyricsPanel({
     return idx;
   }, [syncedLines, elapsed]);
 
+  // Share the currently active lyric line with the full-screen vinyl player
+  useEffect(() => {
+    if (!onActiveLineChange) return;
+    const text = activeLineIndex >= 0 ? syncedLines[activeLineIndex]?.text || '' : '';
+    onActiveLineChange(text);
+  }, [activeLineIndex, syncedLines, onActiveLineChange]);
+
   useEffect(() => {
     if (activeLineIndex < 0 || !activeLineRef.current || !scrollBoxRef.current) return;
     const box = scrollBoxRef.current;
@@ -97,7 +95,7 @@ export default function LyricsPanel({
         <h3 className="drawer-section-title">Lyrics</h3>
         <div className="lyrics-controls">
           <select
-            aria-label="Select track for lyrics"
+            aria-label="Select track"
             className="lyrics-track-select"
             value={selectedTrackIndex}
             onChange={(e) => onSelectTrackIndex(Number(e.target.value))}
@@ -109,34 +107,6 @@ export default function LyricsPanel({
               </option>
             ))}
           </select>
-
-          {syncedLines.length > 0 && (
-            <>
-              <button
-                type="button"
-                className={`lyrics-sync-btn ${syncRunning ? 'is-running' : ''}`}
-                onClick={onToggleSync}
-                title={syncRunning ? 'Pause lyric sync' : 'Start lyric sync'}
-              >
-                {syncRunning ? <Pause size={12} /> : <Play size={12} />}
-                <span className="mono">{formatClock(elapsed)}</span>
-              </button>
-              <button
-                type="button"
-                className="icon-btn icon-btn--xs"
-                onClick={() => {
-                  onReset();
-                  if (scrollBoxRef.current) {
-                    scrollBoxRef.current.scrollTo({ top: 0, behavior: 'smooth' });
-                  }
-                }}
-                aria-label="Reset lyric timer"
-                title="Reset to 0:00"
-              >
-                <RotateCcw size={12} />
-              </button>
-            </>
-          )}
         </div>
       </div>
 
@@ -152,7 +122,6 @@ export default function LyricsPanel({
           <div className="lyrics-status">Instrumental track</div>
         ) : syncedLines.length > 0 ? (
           <div className="lyrics-lines">
-            <p className="lyrics-hint">Tap play or tap any line to sync lyrics &amp; needle</p>
             {syncedLines.map((line, i) => {
               const isActive = i === activeLineIndex;
               const isPast = activeLineIndex >= 0 && i < activeLineIndex;

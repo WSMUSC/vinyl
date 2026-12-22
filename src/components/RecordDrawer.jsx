@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Disc3,
@@ -20,6 +20,7 @@ import VinylDisc from './VinylDisc';
 import LyricsPanel from './LyricsPanel';
 import { VINYL_COLORS } from '../utils/vinylThemes';
 import { buildSearchLinks, parseStreamEmbed } from '../utils/streamEmbed';
+import { lookupTrackPreviewUrl } from '../utils/appleMusicSearch';
 
 function parseDurationSec(durStr) {
   if (!durStr || typeof durStr !== 'string') return 210;
@@ -43,38 +44,99 @@ export default function RecordDrawer({
   const [isSpinning, setIsSpinning] = useState(autoSpin);
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [lyricsTrackIndex, setLyricsTrackIndex] = useState(0);
-  const [syncRunning, setSyncRunning] = useState(false);
+  const [selectedTrackIndex, setSelectedTrackIndex] = useState(0);
   const [elapsed, setElapsed] = useState(0);
-  const scrollRef = useRef(null);
+  const [activeLyricLine, setActiveLyricLine] = useState('');
+  const [audioLoading, setAudioLoading] = useState(false);
 
+  const scrollRef = useRef(null);
+  const audioRef = useRef(null);
+  const previewCacheRef = useRef({});
+  const isSpinningRef = useRef(isSpinning);
+  isSpinningRef.current = isSpinning;
+
+  const tracks = useMemo(() => record?.tracks || [], [record?.tracks]);
+  const activeTrack = tracks[selectedTrackIndex] || tracks[0] || null;
+
+  // Stop audio cleanly on record switch or drawer close
+  const stopAudio = useCallback(() => {
+    const audio = audioRef.current;
+    if (audio) {
+      audio.pause();
+    }
+  }, []);
+
+  // Load and play a specific track's audio preview natively
+  const playTrackAudio = useCallback(
+    async (track, startAtSec = 0) => {
+      const audio = audioRef.current;
+      if (!audio || !record) return;
+
+      const trackTitle = track?.title || record.title;
+      const cacheKey = `${record.id}::${trackTitle}`;
+      let url = track?.previewUrl || previewCacheRef.current[cacheKey] || '';
+
+      if (!url) {
+        setAudioLoading(true);
+        try {
+          url = await lookupTrackPreviewUrl(record.artist, trackTitle);
+          if (url) previewCacheRef.current[cacheKey] = url;
+        } finally {
+          setAudioLoading(false);
+        }
+      }
+
+      if (!url || !isSpinningRef.current) return;
+
+      try {
+        if (audio.src !== url) {
+          audio.src = url;
+          audio.load();
+        }
+        if (startAtSec > 0 && Number.isFinite(audio.duration) && startAtSec < audio.duration) {
+          audio.currentTime = startAtSec;
+        } else if (startAtSec === 0) {
+          audio.currentTime = 0;
+        }
+        await audio.play();
+      } catch {
+        // Browser may require a direct user gesture on first autoSpin; visual spin continues
+      }
+    },
+    [record],
+  );
+
+  // Reset state when record changes
   useEffect(() => {
+    stopAudio();
     setIsSpinning(autoSpin);
     setIsFullScreen(false);
     setConfirmDelete(false);
-    setLyricsTrackIndex(0);
-    setSyncRunning(false);
+    setSelectedTrackIndex(0);
     setElapsed(0);
+    setActiveLyricLine('');
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
+
+    if (autoSpin && record) {
+      const firstTrack = record.tracks?.[0] || null;
+      playTrackAudio(firstTrack, 0);
+    }
+    return () => stopAudio();
   }, [record?.id, autoSpin]);
 
-  // Reset track elapsed time when switching songs
-  const handleSelectTrackIndex = (nextIdx) => {
-    setLyricsTrackIndex(nextIdx);
-    setElapsed(0);
-    setSyncRunning(false);
-  };
-
-  // Advance elapsed time smoothly whenever spinning or lyric sync is active
-  const isAdvancing = isSpinning || syncRunning;
+  // Fallback gentle timer when spinning a track that has no audio preview (or while audio is loading)
   useEffect(() => {
-    if (!isAdvancing) return undefined;
-    const startWall = performance.now() - elapsed * 1000;
+    if (!isSpinning) return undefined;
     const id = setInterval(() => {
-      setElapsed((performance.now() - startWall) / 1000);
+      const audio = audioRef.current;
+      if (audio && !audio.paused && !Number.isNaN(audio.currentTime)) {
+        setElapsed(audio.currentTime);
+      } else {
+        setElapsed((prev) => prev + 0.15);
+      }
     }, 150);
     return () => clearInterval(id);
-  }, [isAdvancing]);
+  }, [isSpinning]);
 
   useEffect(() => {
     if (!record) return undefined;
@@ -83,16 +145,14 @@ export default function RecordDrawer({
         if (isFullScreen) {
           setIsFullScreen(false);
         } else {
+          stopAudio();
           onClose();
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [record, onClose, isFullScreen]);
-
-  const tracks = useMemo(() => record?.tracks || [], [record?.tracks]);
-  const activeTrack = tracks[lyricsTrackIndex] || tracks[0] || null;
+  }, [record, onClose, isFullScreen, stopAudio]);
 
   // Calculate exact needle angle across the active side's grooves (21.5deg outer -> 36.5deg inner)
   const { activeSide, needleAngle } = useMemo(() => {
@@ -135,39 +195,78 @@ export default function RecordDrawer({
   }, {});
   const sides = Object.keys(groupedTracks).sort();
 
+  const handleCloseDrawer = () => {
+    stopAudio();
+    setIsSpinning(false);
+    onClose();
+  };
+
+  // Drop needle = spin + play audio simultaneously; Lift needle = stop both simultaneously
   const handleToggleSpin = () => {
-    const next = !isSpinning;
-    setIsSpinning(next);
-    if (!next) {
-      setSyncRunning(false);
-    } else if (record.status !== 'wantlist') {
-      onLogSpin(record.id);
-    }
-  };
-
-  const handleToggleLyricsSync = () => {
-    const next = !syncRunning;
-    setSyncRunning(next);
-    if (next && !isSpinning) {
+    if (isSpinning) {
+      setIsSpinning(false);
+      stopAudio();
+    } else {
       setIsSpinning(true);
+      isSpinningRef.current = true;
+      if (record.status !== 'wantlist') {
+        onLogSpin(record.id);
+      }
+      playTrackAudio(activeTrack, elapsed);
     }
   };
 
+  // Switching track moves needle to that track's groove and plays immediately if spinning
+  const handleSelectTrackIndex = (nextIdx) => {
+    setSelectedTrackIndex(nextIdx);
+    setElapsed(0);
+    const nextTrack = tracks[nextIdx] || null;
+    if (isSpinning) {
+      playTrackAudio(nextTrack, 0);
+    } else {
+      stopAudio();
+    }
+  };
+
+  // Tapping any lyric line drops needle, plays audio, and seeks directly to that line
   const handleSeekLyrics = (seconds) => {
     setElapsed(seconds);
-    setSyncRunning(true);
     if (!isSpinning) {
       setIsSpinning(true);
+      isSpinningRef.current = true;
+    }
+    const audio = audioRef.current;
+    if (audio && audio.src && Number.isFinite(audio.duration) && seconds < audio.duration) {
+      audio.currentTime = seconds;
+      audio.play().catch(() => {});
+    } else {
+      playTrackAudio(activeTrack, seconds);
     }
   };
 
-  const handleResetLyrics = () => {
-    setSyncRunning(false);
-    setElapsed(0);
+  // Auto-advance to the next track when audio finishes
+  const handleAudioEnded = () => {
+    if (selectedTrackIndex + 1 < tracks.length) {
+      const nextIdx = selectedTrackIndex + 1;
+      setSelectedTrackIndex(nextIdx);
+      setElapsed(0);
+      playTrackAudio(tracks[nextIdx], 0);
+    } else {
+      setIsSpinning(false);
+      setElapsed(0);
+    }
   };
 
   return (
-    <div className="drawer-backdrop" onClick={onClose} role="presentation">
+    <div className="drawer-backdrop" onClick={handleCloseDrawer} role="presentation">
+      {/* Hidden native turntable audio element synced to needle & lyrics */}
+      <audio
+        ref={audioRef}
+        playsInline
+        onTimeUpdate={(e) => setElapsed(e.currentTarget.currentTime)}
+        onEnded={handleAudioEnded}
+      />
+
       <aside
         className="record-drawer"
         onClick={(e) => e.stopPropagation()}
@@ -201,7 +300,7 @@ export default function RecordDrawer({
             <button
               type="button"
               className="icon-btn"
-              onClick={onClose}
+              onClick={handleCloseDrawer}
               aria-label="Close drawer"
             >
               <X size={18} />
@@ -250,7 +349,11 @@ export default function RecordDrawer({
               <div className="turntable-status-led">
                 <span className={`led-dot ${isSpinning ? 'is-on' : ''}`} />
                 <span className="mono-label">
-                  {isSpinning ? `SIDE ${activeSide} · 33⅓ RPM` : 'STANDBY'}
+                  {audioLoading
+                    ? 'LOADING…'
+                    : isSpinning
+                      ? `SIDE ${activeSide} · 33⅓ RPM`
+                      : 'STANDBY'}
                 </span>
               </div>
             </div>
@@ -262,7 +365,7 @@ export default function RecordDrawer({
                 onClick={handleToggleSpin}
               >
                 {isSpinning ? <Pause size={15} /> : <Play size={15} />}
-                {isSpinning ? 'Lift Needle' : 'Drop Needle & Spin'}
+                {isSpinning ? 'Lift Needle' : 'Drop Needle & Play'}
               </button>
 
               {record.status === 'wantlist' ? (
@@ -318,7 +421,17 @@ export default function RecordDrawer({
             </div>
           </div>
 
-          {/* Embedded Music Player (only shown when a streaming link is attached) */}
+          {/* Automatic Synced Lyrics (synced directly to turntable audio) */}
+          <LyricsPanel
+            record={record}
+            selectedTrackIndex={selectedTrackIndex}
+            onSelectTrackIndex={handleSelectTrackIndex}
+            elapsed={elapsed}
+            onSeek={handleSeekLyrics}
+            onActiveLineChange={setActiveLyricLine}
+          />
+
+          {/* Embedded Apple Music Player (when linked) */}
           {streamEmbed && (
             <section className="drawer-section">
               <div className="stream-embed-frame">
@@ -336,19 +449,7 @@ export default function RecordDrawer({
             </section>
           )}
 
-          {/* Synced Lyrics (shown right below the Music player) */}
-          <LyricsPanel
-            record={record}
-            selectedTrackIndex={lyricsTrackIndex}
-            onSelectTrackIndex={handleSelectTrackIndex}
-            elapsed={elapsed}
-            syncRunning={syncRunning}
-            onToggleSync={handleToggleLyricsSync}
-            onSeek={handleSeekLyrics}
-            onReset={handleResetLyrics}
-          />
-
-          {/* Tracklist (only shown when there is no embedded Music frame to avoid duplication) */}
+          {/* Tracklist (only shown when there is no embedded Music frame) */}
           {!streamEmbed && sides.length > 0 && (
             <section className="drawer-section">
               <h3 className="drawer-section-title">Tracklist</h3>
@@ -357,13 +458,29 @@ export default function RecordDrawer({
                   <div key={side} className="tracklist-side">
                     <div className="side-heading">Side {side}</div>
                     <ol className="track-list">
-                      {groupedTracks[side].map((track, i) => (
-                        <li key={`${side}-${i}`} className="track-item">
-                          <span className="track-num">{track.number || `${side}${i + 1}`}</span>
-                          <span className="track-title">{track.title}</span>
-                          <span className="track-dur">{track.duration || ''}</span>
-                        </li>
-                      ))}
+                      {groupedTracks[side].map((track, i) => {
+                        const globalIdx = tracks.indexOf(track);
+                        const isCurrent = globalIdx === selectedTrackIndex;
+                        return (
+                          <li
+                            key={`${side}-${i}`}
+                            className={`track-item track-item--clickable ${
+                              isCurrent ? 'is-current' : ''
+                            }`}
+                            onClick={() => {
+                              setSelectedTrackIndex(globalIdx);
+                              setElapsed(0);
+                              setIsSpinning(true);
+                              isSpinningRef.current = true;
+                              playTrackAudio(track, 0);
+                            }}
+                          >
+                            <span className="track-num">{track.number || `${side}${i + 1}`}</span>
+                            <span className="track-title">{track.title}</span>
+                            <span className="track-dur">{track.duration || ''}</span>
+                          </li>
+                        );
+                      })}
                     </ol>
                   </div>
                 ))}
@@ -440,7 +557,10 @@ export default function RecordDrawer({
                   <button
                     type="button"
                     className="btn btn--danger btn--sm"
-                    onClick={() => onDelete(record.id)}
+                    onClick={() => {
+                      stopAudio();
+                      onDelete(record.id);
+                    }}
                   >
                     Remove
                   </button>
@@ -470,7 +590,11 @@ export default function RecordDrawer({
             <div className="fs-status">
               <span className={`led-dot ${isSpinning ? 'is-on' : ''}`} />
               <span className="mono-label">
-                {isSpinning ? `SIDE ${activeSide} · 33⅓ RPM` : 'STANDBY'}
+                {audioLoading
+                  ? 'LOADING…'
+                  : isSpinning
+                    ? `SIDE ${activeSide} · 33⅓ RPM`
+                    : 'STANDBY'}
               </span>
             </div>
             <button
@@ -489,8 +613,8 @@ export default function RecordDrawer({
               type="button"
               className="fs-platter"
               onClick={handleToggleSpin}
-              aria-label={isSpinning ? 'Lift needle' : 'Drop needle and spin'}
-              title={isSpinning ? 'Tap to lift needle' : 'Tap to drop needle & spin'}
+              aria-label={isSpinning ? 'Lift needle and pause' : 'Drop needle and play'}
+              title={isSpinning ? 'Tap to lift needle & pause' : 'Tap to drop needle & play'}
             >
               <VinylDisc record={record} spinning={isSpinning} size="lg" />
             </button>
@@ -507,6 +631,10 @@ export default function RecordDrawer({
           </div>
 
           <footer className="fs-footer">
+            {activeLyricLine && isSpinning && (
+              <p className="fs-live-lyric">{activeLyricLine}</p>
+            )}
+
             <div className="fs-meta">
               <p className="fs-artist">{record.artist}</p>
               <h2 className="fs-title">{record.title}</h2>
@@ -516,7 +644,7 @@ export default function RecordDrawer({
               <select
                 aria-label="Select track"
                 className="fs-track-select"
-                value={lyricsTrackIndex}
+                value={selectedTrackIndex}
                 onChange={(e) => handleSelectTrackIndex(Number(e.target.value))}
               >
                 {tracks.map((t, i) => (
@@ -535,7 +663,7 @@ export default function RecordDrawer({
                 onClick={handleToggleSpin}
               >
                 {isSpinning ? <Pause size={15} /> : <Play size={15} />}
-                {isSpinning ? 'Lift Needle' : 'Drop Needle & Spin'}
+                {isSpinning ? 'Lift Needle' : 'Drop Needle & Play'}
               </button>
               <a
                 href={openHref}

@@ -32,6 +32,7 @@ function splitToVinylSides(tracks) {
       number: `${side}${num}`,
       title: t.title || '',
       duration: t.duration || '',
+      previewUrl: t.previewUrl || '',
     };
   });
 }
@@ -154,6 +155,7 @@ export async function fetchAlbumDetails(album) {
       rawTracks.map((t) => ({
         title: t.title || '',
         duration: formatDurationSec(t.duration),
+        previewUrl: t.preview || '',
       })),
     );
     const year = data?.release_date ? Number(String(data.release_date).slice(0, 4)) : album.year;
@@ -177,8 +179,41 @@ export async function fetchAlbumDetails(album) {
     songs.map((song) => ({
       title: song.trackName || '',
       duration: formatDuration(song.trackTimeMillis),
+      previewUrl: song.previewUrl || '',
     })),
   );
 
   return { tracks };
+}
+
+/**
+ * On-demand preview audio lookup for records whose tracks don't yet have a previewUrl.
+ */
+export async function lookupTrackPreviewUrl(artist = '', trackTitle = '') {
+  const q = `${artist} ${trackTitle}`.trim();
+  if (!q) return '';
+
+  try {
+    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(
+      q,
+    )}&media=music&entity=song&limit=3`;
+    const data = await fetchItunesJson(url);
+    const match = (data?.results || []).find((r) => r.previewUrl);
+    if (match?.previewUrl) return match.previewUrl;
+  } catch {
+    // Fallback to Deezer JSONP (iOS-safe)
+  }
+
+  try {
+    const dzUrl = `https://api.deezer.com/search/track?q=${encodeURIComponent(
+      q,
+    )}&limit=3&output=jsonp`;
+    const dzData = await fetchJsonp(dzUrl, 'callback');
+    const dzMatch = (dzData?.data || []).find((r) => r.preview);
+    if (dzMatch?.preview) return dzMatch.preview;
+  } catch {
+    // No preview available
+  }
+
+  return '';
 }
