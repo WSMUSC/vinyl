@@ -262,11 +262,13 @@ export default function App() {
 
   const handleResetDemo = async () => {
     const defaults = await fetchDefaultCollection();
-    if (defaults.length > 0) {
-      setRecords(defaults);
-      setSelectedId(null);
-      showToast('Restored default sample collection.');
-    }
+    setRecords(defaults);
+    setSelectedId(null);
+    showToast(
+      defaults.length > 0
+        ? `Restored ${defaults.length} records from collection.json.`
+        : 'Cleared crate to empty.',
+    );
   };
 
   const clearFilters = () => {
@@ -391,7 +393,7 @@ export default function App() {
               type="button"
               className="util-btn"
               onClick={handleResetDemo}
-              title="Restore sample catalog from collection.json"
+              title="Reset crate to published collection.json"
             >
               <RotateCcw size={14} />
               <span>Reset</span>

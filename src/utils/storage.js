@@ -1,20 +1,4 @@
-const STORAGE_KEY = 'wax-and-sleeve:collection:v1';
-
-const DEFAULT_STREAM_URLS = {
-  'rec-kind-of-blue': 'https://music.apple.com/us/album/kind-of-blue/268443092',
-  'rec-rumours': 'https://music.apple.com/us/album/rumours/594061854',
-  'rec-whats-going-on': 'https://music.apple.com/us/album/whats-going-on/1538081586',
-  'rec-discovery': 'https://music.apple.com/us/album/discovery/697194953',
-  'rec-in-rainbows': 'https://music.apple.com/us/album/in-rainbows/1109714933',
-  'rec-music-for-airports': 'https://music.apple.com/us/album/ambient-1-music-for-airports/724435863',
-  'rec-a-love-supreme': 'https://music.apple.com/us/album/a-love-supreme/1440713018',
-  'rec-khruangbin-universe': 'https://music.apple.com/us/album/the-universe-smiles-upon-you/1098176465',
-};
-
-const OLD_SAMPLE_SPOTIFY_URLS = new Set([
-  'https://open.spotify.com/album/1weenld61qoidwYuZ1GESA',
-  'https://open.spotify.com/album/1bt6q2SruMsBtcerNVtpZB',
-]);
+const STORAGE_KEY = 'wax-and-sleeve:collection:v2';
 
 export async function loadInitialCollection() {
   try {
@@ -22,13 +6,7 @@ export async function loadInitialCollection() {
     if (saved) {
       const parsed = JSON.parse(saved);
       if (Array.isArray(parsed)) {
-        const hydrated = parsed.map((rec) =>
-          (!rec.streamUrl || OLD_SAMPLE_SPOTIFY_URLS.has(rec.streamUrl)) &&
-          DEFAULT_STREAM_URLS[rec.id]
-            ? { ...rec, streamUrl: DEFAULT_STREAM_URLS[rec.id] }
-            : rec,
-        );
-        return { records: hydrated, source: 'local' };
+        return { records: parsed, source: 'local' };
       }
     }
   } catch (err) {
