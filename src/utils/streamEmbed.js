@@ -1,23 +1,3 @@
-export function isIOSDevice() {
-  if (typeof navigator === 'undefined') return false;
-  return (
-    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  );
-}
-
-/**
- * On iPhone/iPad (especially Home Screen PWAs), opening music:// launches
- * the native Apple Music app directly instead of a broken in-app webview.
- */
-export function toAppleMusicHref(httpsUrl) {
-  if (!httpsUrl) return '';
-  if (isIOSDevice()) {
-    return httpsUrl.replace(/^https?:\/\//i, 'music://');
-  }
-  return httpsUrl;
-}
-
 /**
  * Parses a Spotify, Apple Music, or YouTube URL into an iframe embed descriptor.
  * Returns null if the URL is empty or not a recognized streaming link.

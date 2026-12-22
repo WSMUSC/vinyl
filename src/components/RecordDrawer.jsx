@@ -16,12 +16,7 @@ import {
 import SleeveArtwork from './SleeveArtwork';
 import VinylDisc from './VinylDisc';
 import { VINYL_COLORS } from '../utils/vinylThemes';
-import {
-  buildSearchLinks,
-  isIOSDevice,
-  parseStreamEmbed,
-  toAppleMusicHref,
-} from '../utils/streamEmbed';
+import { buildSearchLinks, parseStreamEmbed } from '../utils/streamEmbed';
 
 export default function RecordDrawer({
   record,
@@ -57,12 +52,7 @@ export default function RecordDrawer({
   const colorInfo = VINYL_COLORS[record.vinylColor] || VINYL_COLORS.black;
   const streamEmbed = parseStreamEmbed(record.streamUrl);
   const searchLinks = buildSearchLinks(record.artist, record.title);
-  const isIOS = isIOSDevice();
-  const isAppleMusicTarget = !streamEmbed || streamEmbed.provider === 'Apple Music';
-  const openHref = isAppleMusicTarget
-    ? toAppleMusicHref(streamEmbed ? streamEmbed.externalUrl : searchLinks.appleMusic)
-    : streamEmbed.externalUrl;
-  const openInNewTab = !(isIOS && isAppleMusicTarget);
+  const openHref = streamEmbed ? streamEmbed.externalUrl : searchLinks.appleMusic;
 
   // Group tracks by side (A, B, C, D...)
   const groupedTracks = (record.tracks || []).reduce((acc, track) => {
@@ -202,8 +192,8 @@ export default function RecordDrawer({
               <span className="mono-chip">{record.year}</span>
               <a
                 href={openHref}
-                target={openInNewTab ? '_blank' : undefined}
-                rel={openInNewTab ? 'noopener noreferrer' : undefined}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="stream-ext-pill"
               >
                 <Music2 size={12} />
