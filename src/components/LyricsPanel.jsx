@@ -9,7 +9,16 @@ function formatClock(sec) {
   return `${m}:${String(r).padStart(2, '0')}`;
 }
 
-export default function LyricsPanel({ record, selectedTrackIndex, onSelectTrackIndex }) {
+export default function LyricsPanel({
+  record,
+  selectedTrackIndex,
+  onSelectTrackIndex,
+  elapsed,
+  syncRunning,
+  onToggleSync,
+  onSeek,
+  onReset,
+}) {
   const tracks = useMemo(() => record?.tracks || [], [record?.tracks]);
   const activeTrack = tracks[selectedTrackIndex] || tracks[0] || null;
 
@@ -17,16 +26,11 @@ export default function LyricsPanel({ record, selectedTrackIndex, onSelectTrackI
   const [lyricsData, setLyricsData] = useState(null);
   const [notFound, setNotFound] = useState(false);
 
-  // Sync timer state
-  const [syncRunning, setSyncRunning] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
   const activeLineRef = useRef(null);
   const scrollBoxRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
-    setSyncRunning(false);
-    setElapsed(0);
 
     if (!activeTrack?.title) {
       setLyricsData(null);
@@ -62,15 +66,6 @@ export default function LyricsPanel({ record, selectedTrackIndex, onSelectTrackI
     };
   }, [record?.id, record?.artist, record?.title, activeTrack?.title]);
 
-  useEffect(() => {
-    if (!syncRunning) return undefined;
-    const startWall = performance.now() - elapsed * 1000;
-    const id = setInterval(() => {
-      setElapsed((performance.now() - startWall) / 1000);
-    }, 150);
-    return () => clearInterval(id);
-  }, [syncRunning]);
-
   const syncedLines = lyricsData?.syncedLines || [];
 
   const activeLineIndex = useMemo(() => {
@@ -86,7 +81,6 @@ export default function LyricsPanel({ record, selectedTrackIndex, onSelectTrackI
     return idx;
   }, [syncedLines, elapsed]);
 
-  // Smoothly keep the active lyric line centered inside the lyrics box
   useEffect(() => {
     if (activeLineIndex < 0 || !activeLineRef.current || !scrollBoxRef.current) return;
     const box = scrollBoxRef.current;
@@ -96,11 +90,6 @@ export default function LyricsPanel({ record, selectedTrackIndex, onSelectTrackI
   }, [activeLineIndex]);
 
   if (tracks.length === 0) return null;
-
-  const handleTapLine = (lineTime) => {
-    setElapsed(lineTime);
-    setSyncRunning(true);
-  };
 
   return (
     <section className="drawer-section lyrics-section">
@@ -126,7 +115,7 @@ export default function LyricsPanel({ record, selectedTrackIndex, onSelectTrackI
               <button
                 type="button"
                 className={`lyrics-sync-btn ${syncRunning ? 'is-running' : ''}`}
-                onClick={() => setSyncRunning((prev) => !prev)}
+                onClick={onToggleSync}
                 title={syncRunning ? 'Pause lyric sync' : 'Start lyric sync'}
               >
                 {syncRunning ? <Pause size={12} /> : <Play size={12} />}
@@ -136,9 +125,10 @@ export default function LyricsPanel({ record, selectedTrackIndex, onSelectTrackI
                 type="button"
                 className="icon-btn icon-btn--xs"
                 onClick={() => {
-                  setSyncRunning(false);
-                  setElapsed(0);
-                  if (scrollBoxRef.current) scrollBoxRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+                  onReset();
+                  if (scrollBoxRef.current) {
+                    scrollBoxRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
                 }}
                 aria-label="Reset lyric timer"
                 title="Reset to 0:00"
@@ -162,7 +152,7 @@ export default function LyricsPanel({ record, selectedTrackIndex, onSelectTrackI
           <div className="lyrics-status">Instrumental track</div>
         ) : syncedLines.length > 0 ? (
           <div className="lyrics-lines">
-            <p className="lyrics-hint">Tap play or tap any line to sync with the music</p>
+            <p className="lyrics-hint">Tap play or tap any line to sync lyrics &amp; needle</p>
             {syncedLines.map((line, i) => {
               const isActive = i === activeLineIndex;
               const isPast = activeLineIndex >= 0 && i < activeLineIndex;
@@ -172,7 +162,7 @@ export default function LyricsPanel({ record, selectedTrackIndex, onSelectTrackI
                   ref={isActive ? activeLineRef : null}
                   type="button"
                   className={`lyric-line ${isActive ? 'is-active' : ''} ${isPast ? 'is-past' : ''}`}
-                  onClick={() => handleTapLine(line.time)}
+                  onClick={() => onSeek(line.time)}
                 >
                   {line.text}
                 </button>

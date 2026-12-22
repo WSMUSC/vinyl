@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Disc3,
@@ -19,6 +19,15 @@ import LyricsPanel from './LyricsPanel';
 import { VINYL_COLORS } from '../utils/vinylThemes';
 import { buildSearchLinks, parseStreamEmbed } from '../utils/streamEmbed';
 
+function parseDurationSec(durStr) {
+  if (!durStr || typeof durStr !== 'string') return 210;
+  const parts = durStr.trim().split(':').map(Number);
+  if (parts.length === 2 && !parts.some(Number.isNaN)) {
+    return Math.max(30, parts[0] * 60 + parts[1]);
+  }
+  return 210;
+}
+
 export default function RecordDrawer({
   record,
   autoSpin = false,
@@ -32,14 +41,36 @@ export default function RecordDrawer({
   const [isSpinning, setIsSpinning] = useState(autoSpin);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [lyricsTrackIndex, setLyricsTrackIndex] = useState(0);
+  const [syncRunning, setSyncRunning] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
   const scrollRef = useRef(null);
 
   useEffect(() => {
     setIsSpinning(autoSpin);
     setConfirmDelete(false);
     setLyricsTrackIndex(0);
+    setSyncRunning(false);
+    setElapsed(0);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, [record?.id, autoSpin]);
+
+  // Reset track elapsed time when switching songs
+  const handleSelectTrackIndex = (nextIdx) => {
+    setLyricsTrackIndex(nextIdx);
+    setElapsed(0);
+    setSyncRunning(false);
+  };
+
+  // Advance elapsed time smoothly whenever spinning or lyric sync is active
+  const isAdvancing = isSpinning || syncRunning;
+  useEffect(() => {
+    if (!isAdvancing) return undefined;
+    const startWall = performance.now() - elapsed * 1000;
+    const id = setInterval(() => {
+      setElapsed((performance.now() - startWall) / 1000);
+    }, 150);
+    return () => clearInterval(id);
+  }, [isAdvancing]);
 
   useEffect(() => {
     if (!record) return undefined;
@@ -50,6 +81,35 @@ export default function RecordDrawer({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [record, onClose]);
 
+  const tracks = useMemo(() => record?.tracks || [], [record?.tracks]);
+  const activeTrack = tracks[lyricsTrackIndex] || tracks[0] || null;
+
+  // Calculate exact needle angle across the active side's grooves (21.5deg outer -> 36.5deg inner)
+  const { activeSide, needleAngle } = useMemo(() => {
+    if (!isSpinning) {
+      return { activeSide: activeTrack?.side || 'A', needleAngle: -6 };
+    }
+    if (tracks.length === 0 || !activeTrack) {
+      const progress = Math.min(1, elapsed / 1200);
+      return { activeSide: 'A', needleAngle: 21.5 + progress * 15 };
+    }
+
+    const side = (activeTrack.side || 'A').toUpperCase();
+    const sideTracks = tracks.filter((t) => (t.side || 'A').toUpperCase() === side);
+    const durations = sideTracks.map((t) => parseDurationSec(t.duration));
+    const totalSideSec = durations.reduce((a, b) => a + b, 0) || 1200;
+    const indexInSide = Math.max(0, sideTracks.indexOf(activeTrack));
+    const priorSec = durations.slice(0, indexInSide).reduce((a, b) => a + b, 0);
+    const currentTrackDur = durations[indexInSide] || 210;
+    const currentPosSec = priorSec + Math.min(elapsed, currentTrackDur);
+    const progress = Math.min(1, Math.max(0, currentPosSec / totalSideSec));
+
+    return {
+      activeSide: side,
+      needleAngle: 21.5 + progress * 15,
+    };
+  }, [isSpinning, tracks, activeTrack, elapsed]);
+
   if (!record) return null;
 
   const colorInfo = VINYL_COLORS[record.vinylColor] || VINYL_COLORS.black;
@@ -57,8 +117,7 @@ export default function RecordDrawer({
   const searchLinks = buildSearchLinks(record.artist, record.title);
   const openHref = streamEmbed ? streamEmbed.externalUrl : searchLinks.appleMusic;
 
-  // Group tracks by side (A, B, C, D...)
-  const groupedTracks = (record.tracks || []).reduce((acc, track) => {
+  const groupedTracks = tracks.reduce((acc, track) => {
     const side = (track.side || 'A').toUpperCase();
     if (!acc[side]) acc[side] = [];
     acc[side].push(track);
@@ -69,9 +128,32 @@ export default function RecordDrawer({
   const handleToggleSpin = () => {
     const next = !isSpinning;
     setIsSpinning(next);
-    if (next && record.status !== 'wantlist') {
+    if (!next) {
+      setSyncRunning(false);
+    } else if (record.status !== 'wantlist') {
       onLogSpin(record.id);
     }
+  };
+
+  const handleToggleLyricsSync = () => {
+    const next = !syncRunning;
+    setSyncRunning(next);
+    if (next && !isSpinning) {
+      setIsSpinning(true);
+    }
+  };
+
+  const handleSeekLyrics = (seconds) => {
+    setElapsed(seconds);
+    setSyncRunning(true);
+    if (!isSpinning) {
+      setIsSpinning(true);
+    }
+  };
+
+  const handleResetLyrics = () => {
+    setSyncRunning(false);
+    setElapsed(0);
   };
 
   return (
@@ -129,7 +211,11 @@ export default function RecordDrawer({
                 <VinylDisc record={record} spinning={isSpinning} size="lg" />
               </div>
 
-              <div className={`tonearm ${isSpinning ? 'is-playing' : ''}`} aria-hidden="true">
+              <div
+                className={`tonearm ${isSpinning ? 'is-playing' : ''}`}
+                style={{ '--needle-angle': `${needleAngle.toFixed(2)}deg` }}
+                aria-hidden="true"
+              >
                 <div className="tonearm-base" />
                 <div className="tonearm-rod" />
                 <div className="tonearm-headshell" />
@@ -138,7 +224,7 @@ export default function RecordDrawer({
               <div className="turntable-status-led">
                 <span className={`led-dot ${isSpinning ? 'is-on' : ''}`} />
                 <span className="mono-label">
-                  {isSpinning ? 'SPINNING · 33⅓ RPM' : 'STANDBY'}
+                  {isSpinning ? `SIDE ${activeSide} · 33⅓ RPM` : 'STANDBY'}
                 </span>
               </div>
             </div>
@@ -228,7 +314,12 @@ export default function RecordDrawer({
           <LyricsPanel
             record={record}
             selectedTrackIndex={lyricsTrackIndex}
-            onSelectTrackIndex={setLyricsTrackIndex}
+            onSelectTrackIndex={handleSelectTrackIndex}
+            elapsed={elapsed}
+            syncRunning={syncRunning}
+            onToggleSync={handleToggleLyricsSync}
+            onSeek={handleSeekLyrics}
+            onReset={handleResetLyrics}
           />
 
           {/* Tracklist (only shown when there is no embedded Music frame to avoid duplication) */}
