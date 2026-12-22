@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wax-and-sleeve-v1';
+const CACHE_NAME = 'vinyl-v2';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

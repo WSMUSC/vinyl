@@ -13,7 +13,7 @@ import {
 import { compressImageFile } from '../utils/storage';
 import { parseStreamEmbed } from '../utils/streamEmbed';
 import {
-  fetchAppleMusicTracklist,
+  fetchAlbumDetails,
   searchAppleMusicAlbums,
 } from '../utils/appleMusicSearch';
 
@@ -122,16 +122,17 @@ export default function RecordModal({
     setAmFillingId(album.collectionId);
     setAmError('');
     try {
-      const tracks = await fetchAppleMusicTracklist(album.collectionId);
+      const details = await fetchAlbumDetails(album);
       setForm((prev) => ({
         ...prev,
         title: album.title || prev.title,
         artist: album.artist || prev.artist,
-        year: album.year || prev.year,
-        genre: album.genre || prev.genre,
+        year: details.year || album.year || prev.year,
+        genre: details.genre || album.genre || prev.genre,
+        label: details.label || album.label || prev.label,
         coverUrl: album.coverUrl || prev.coverUrl,
         streamUrl: album.streamUrl || prev.streamUrl,
-        tracks: tracks.length > 0 ? tracks : prev.tracks,
+        tracks: details.tracks && details.tracks.length > 0 ? details.tracks : prev.tracks,
       }));
       setAmResults([]);
     } catch (err) {
@@ -286,7 +287,9 @@ export default function RecordModal({
                       <div className="am-result-info">
                         <div className="am-result-title">{album.title}</div>
                         <div className="am-result-sub">
-                          {album.artist} · {album.year} · {album.genre}
+                          {[album.artist, album.source === 'itunes' ? album.year : null, album.genre]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </div>
                       </div>
                       <span className="am-result-cta">
