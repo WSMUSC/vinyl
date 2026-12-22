@@ -13,10 +13,12 @@ export default function VinylDisc({
       : pickDeterministicPalette(`${record.artist}-${record.title}`);
   const labelAccent = palette[1];
   const labelInk = palette[2];
+  const effect = colorMeta.effect || 'solid';
+  const isPictureDisc = effect === 'picture' && Boolean(record.coverUrl);
 
   return (
     <div
-      className={`vinyl-disc vinyl-disc--${size} ${spinning ? 'is-spinning' : ''} ${className}`}
+      className={`vinyl-disc vinyl-disc--${size} vinyl-effect--${effect} ${spinning ? 'is-spinning' : ''} ${className}`}
       style={{
         '--disc-color': colorMeta.disc,
         '--disc-groove': colorMeta.groove,
@@ -26,9 +28,18 @@ export default function VinylDisc({
       }}
       aria-hidden="true"
     >
+      {isPictureDisc && (
+        <img src={record.coverUrl} alt="" className="vinyl-picture-img" />
+      )}
+      {effect === 'splatter' && <div className="vinyl-splatter-layer" />}
+      {effect === 'glitter' && <div className="vinyl-glitter-layer" />}
+      {effect === 'marble' && <div className="vinyl-marble-layer" />}
       <div className="vinyl-grooves" />
       <div className="vinyl-sheen" />
       <div className="vinyl-label">
+        {record.coverUrl && !isPictureDisc && (
+          <img src={record.coverUrl} alt="" className="vinyl-label-art" />
+        )}
         <span className="vinyl-label-ring" />
         <span className="vinyl-label-spindle" />
       </div>

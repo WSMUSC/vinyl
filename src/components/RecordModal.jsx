@@ -1,6 +1,18 @@
 import { useEffect, useState } from 'react';
-import { ImagePlus, Link2, Loader2, Music2, Plus, Search, Star, Trash2, X } from 'lucide-react';
+import {
+  ExternalLink,
+  ImagePlus,
+  Link2,
+  Loader2,
+  Music2,
+  Plus,
+  Search,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
 import SleeveArtwork from './SleeveArtwork';
+import VinylDisc from './VinylDisc';
 import {
   ART_STYLES,
   CONDITION_OPTIONS,
@@ -320,14 +332,26 @@ export default function RecordModal({
             {/* Top section: Preview + Core fields */}
             <div className="modal-top-grid">
               <div className="modal-preview-col">
-                <div className="modal-sleeve-preview">
-                  <SleeveArtwork
-                    record={{
-                      ...form,
-                      title: form.title || 'Album Title',
-                      artist: form.artist || 'Artist Name',
-                    }}
-                  />
+                <div className="modal-preview-stage">
+                  <div className="modal-disc-peek">
+                    <VinylDisc
+                      record={{
+                        ...form,
+                        title: form.title || 'Album Title',
+                        artist: form.artist || 'Artist Name',
+                      }}
+                      size="sm"
+                    />
+                  </div>
+                  <div className="modal-sleeve-preview">
+                    <SleeveArtwork
+                      record={{
+                        ...form,
+                        title: form.title || 'Album Title',
+                        artist: form.artist || 'Artist Name',
+                      }}
+                    />
+                  </div>
                 </div>
 
                 <label className="upload-btn">
@@ -561,7 +585,22 @@ export default function RecordModal({
                 </div>
 
                 <div className="field-group">
-                  <label>Vinyl Color</label>
+                  <div className="vinyl-color-head">
+                    <label>Vinyl Pressing</label>
+                    {(form.title.trim() || form.artist.trim()) && (
+                      <a
+                        href={`https://www.discogs.com/search/?q=${encodeURIComponent(
+                          `${form.artist} ${form.title}`.trim(),
+                        )}&format_exact=Vinyl&type=release`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="discogs-lookup-link"
+                      >
+                        Look up real pressings on Discogs
+                        <ExternalLink size={11} />
+                      </a>
+                    )}
+                  </div>
                   <div className="color-swatches">
                     {Object.entries(VINYL_COLORS).map(([key, info]) => (
                       <button
@@ -572,7 +611,7 @@ export default function RecordModal({
                         title={info.name}
                       >
                         <span className="swatch-circle" style={{ background: info.swatch }} />
-                        <span>{info.name.split(' ')[1] || info.name}</span>
+                        <span>{info.short || info.name}</span>
                       </button>
                     ))}
                   </div>
