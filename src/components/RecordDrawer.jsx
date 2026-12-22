@@ -450,26 +450,8 @@ export default function RecordDrawer({
             </div>
           </div>
 
-          {/* Embedded Apple Music Player (when linked) */}
-          {streamEmbed && (
-            <section className="drawer-section">
-              <div className="stream-embed-frame">
-                <iframe
-                  key={streamEmbed.embedUrl}
-                  src={streamEmbed.embedUrl}
-                  title={`${record.title} on ${streamEmbed.provider}`}
-                  width="100%"
-                  height={streamEmbed.height}
-                  frameBorder="0"
-                  allow="autoplay *; encrypted-media *; fullscreen *; clipboard-write"
-                  loading="lazy"
-                />
-              </div>
-            </section>
-          )}
-
-          {/* Tracklist (only shown when there is no embedded Music frame) */}
-          {!streamEmbed && sides.length > 0 && (
+          {/* Clickable Tracklist synced directly to the turntable needle & audio */}
+          {sides.length > 0 && (
             <section className="drawer-section">
               <h3 className="drawer-section-title">Tracklist</h3>
               <div className="tracklist-sides">
@@ -480,6 +462,7 @@ export default function RecordDrawer({
                       {groupedTracks[side].map((track, i) => {
                         const globalIdx = tracks.indexOf(track);
                         const isCurrent = globalIdx === selectedTrackIndex;
+                        const isTrackPlaying = isCurrent && isSpinning;
                         return (
                           <li
                             key={`${side}-${i}`}
@@ -487,14 +470,25 @@ export default function RecordDrawer({
                               isCurrent ? 'is-current' : ''
                             }`}
                             onClick={() => {
-                              setSelectedTrackIndex(globalIdx);
-                              setElapsed(0);
-                              setIsSpinning(true);
-                              isSpinningRef.current = true;
-                              playTrackAudio(track, 0);
+                              if (isTrackPlaying) {
+                                setIsSpinning(false);
+                                stopAudio();
+                              } else {
+                                setSelectedTrackIndex(globalIdx);
+                                setElapsed(0);
+                                setIsSpinning(true);
+                                isSpinningRef.current = true;
+                                playTrackAudio(track, 0);
+                              }
                             }}
                           >
-                            <span className="track-num">{track.number || `${side}${i + 1}`}</span>
+                            <span className="track-num">
+                              {isTrackPlaying ? (
+                                <Pause size={12} />
+                              ) : (
+                                track.number || `${side}${i + 1}`
+                              )}
+                            </span>
                             <span className="track-title">{track.title}</span>
                             <span className="track-dur">{track.duration || ''}</span>
                           </li>
