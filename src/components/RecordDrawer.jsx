@@ -23,8 +23,10 @@ import { VINYL_COLORS } from '../utils/vinylThemes';
 import { buildSearchLinks, parseStreamEmbed } from '../utils/streamEmbed';
 import { lookupTrackPreviewUrl } from '../utils/appleMusicSearch';
 
-const CROSSFADE_SEC = 3.2;
-const IOS_OVERLAP_SEC = 0.85;
+const CROSSFADE_SEC = 4.2;
+const IOS_OVERLAP_SEC = 2.2;
+const SILENT_WAV =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 function parseDurationSec(durStr) {
   if (!durStr || typeof durStr !== 'string') return 210;
@@ -79,6 +81,8 @@ export default function RecordDrawer({
   const fadeTimerRef = useRef(null);
   const crossfadingRef = useRef(false);
   const previewCacheRef = useRef({});
+  const preloadedDeckRef = useRef({ deck: null, idx: -1, url: '' });
+  const decksUnlockedRef = useRef(false);
   const isSpinningRef = useRef(isSpinning);
   const selectedTrackIndexRef = useRef(selectedTrackIndex);
   const isSwitchingTrackRef = useRef(false);
@@ -132,15 +136,55 @@ export default function RecordDrawer({
     [record],
   );
 
-  // Pre-fetch the next track's preview URL in the background so crossfade has zero delay
+  // Unlock both audio decks inside a user gesture so iOS Safari allows automated crossfades
+  const unlockBothDecks = useCallback(() => {
+    if (decksUnlockedRef.current) return;
+    decksUnlockedRef.current = true;
+    [deckARef.current, deckBRef.current].forEach((d) => {
+      if (!d || d.src) return;
+      try {
+        d.src = SILENT_WAV;
+        const p = d.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            if (d.src === SILENT_WAV) {
+              d.pause();
+            }
+          }).catch(() => {});
+        }
+      } catch {
+        // ignore
+      }
+    });
+  }, []);
+
+  // Pre-fetch AND pre-buffer the next track directly into the standby deck for zero-gap crossfade
   const prefetchNextTrack = useCallback(
-    (currentIdx) => {
-      if (!tracks.length) return;
+    async (currentIdx) => {
+      if (!tracks.length || tracks.length === 1) return;
       const nextIdx = (currentIdx + 1) % tracks.length;
-      if (nextIdx === currentIdx && tracks.length === 1) return;
-      resolvePreviewUrl(tracks[nextIdx]).catch(() => {});
+      const standbyName = activeDeckRef.current === 'A' ? 'B' : 'A';
+      const standbyDeck = getDeck(standbyName);
+      if (!standbyDeck) return;
+
+      try {
+        const url = await resolvePreviewUrl(tracks[nextIdx]);
+        if (!url || !isSpinningRef.current || crossfadingRef.current) return;
+        // Don't overwrite if active deck switched while resolving
+        if (activeDeckRef.current === standbyName) return;
+        if (standbyDeck.src !== url) {
+          isSwitchingTrackRef.current = true;
+          standbyDeck.src = url;
+          standbyDeck.preload = 'auto';
+          standbyDeck.load();
+          isSwitchingTrackRef.current = false;
+        }
+        preloadedDeckRef.current = { deck: standbyName, idx: nextIdx, url };
+      } catch {
+        // ignore prefetch failure
+      }
     },
-    [tracks, resolvePreviewUrl],
+    [tracks, getDeck, resolvePreviewUrl],
   );
 
   // Play a specific track immediately (or with a quick smooth crossfade on manual skip)
@@ -157,7 +201,7 @@ export default function RecordDrawer({
       if (!currentDeck || !nextDeck) return;
 
       // Resume same deck if paused mid-song
-      if (resumeCurrent && currentDeck.src && !currentDeck.ended) {
+      if (resumeCurrent && currentDeck.src && currentDeck.src !== SILENT_WAV && !currentDeck.ended) {
         try {
           currentDeck.volume = 1;
         } catch {
@@ -172,23 +216,39 @@ export default function RecordDrawer({
         }
       }
 
-      setAudioLoading(true);
-      let url = '';
-      try {
-        url = await resolvePreviewUrl(targetTrack);
-      } finally {
-        setAudioLoading(false);
+      // Use pre-buffered standby deck if it already has this exact track loaded!
+      const isPreloaded =
+        preloadedDeckRef.current.deck === nextDeckName &&
+        preloadedDeckRef.current.idx === idx &&
+        Boolean(preloadedDeckRef.current.url) &&
+        nextDeck.src === preloadedDeckRef.current.url;
+
+      let url = isPreloaded ? preloadedDeckRef.current.url : '';
+      if (!url) {
+        setAudioLoading(true);
+        try {
+          url = await resolvePreviewUrl(targetTrack);
+        } finally {
+          setAudioLoading(false);
+        }
       }
 
       if (!url || !isSpinningRef.current) return;
 
-      const canFade = crossfadeSec > 0 && supportsVolumeFade(nextDeck) && !currentDeck.paused;
+      const canFade =
+        crossfadeSec > 0 &&
+        supportsVolumeFade(nextDeck) &&
+        !currentDeck.paused &&
+        currentDeck.src !== SILENT_WAV;
 
       cancelFade();
       isSwitchingTrackRef.current = true;
 
       try {
-        nextDeck.src = url;
+        if (nextDeck.src !== url) {
+          nextDeck.src = url;
+          nextDeck.load();
+        }
         nextDeck.currentTime = 0;
         if (canFade) {
           nextDeck.volume = 0;
@@ -205,11 +265,10 @@ export default function RecordDrawer({
         activeDeckRef.current = nextDeckName;
         setSelectedTrackIndex(idx);
         setElapsed(0);
-        prefetchNextTrack(idx);
 
         if (canFade) {
           crossfadingRef.current = true;
-          const fadeMs = crossfadeSec * 1000;
+          const fadeMs = Math.min(crossfadeSec, 3.8) * 1000;
           const startTime = performance.now();
 
           fadeTimerRef.current = setInterval(() => {
@@ -234,19 +293,22 @@ export default function RecordDrawer({
                 // ignore
               }
               isSwitchingTrackRef.current = false;
+              prefetchNextTrack(idx);
             }
           }, 40);
-        } else if (crossfadeSec > 0 && !currentDeck.paused) {
-          // On iOS (hardware volume), let outgoing tail overlap briefly then stop cleanly
+        } else if (crossfadeSec > 0 && !currentDeck.paused && currentDeck.src !== SILENT_WAV) {
+          // On iOS (hardware volume), let outgoing fade-out overlap naturally with incoming fade-in
           crossfadingRef.current = true;
           fadeTimerRef.current = setTimeout(() => {
             cancelFade();
             isSwitchingTrackRef.current = true;
             currentDeck.pause();
             isSwitchingTrackRef.current = false;
+            prefetchNextTrack(idx);
           }, IOS_OVERLAP_SEC * 1000);
         } else {
           currentDeck.pause();
+          prefetchNextTrack(idx);
         }
       } catch {
         // Autoplay may be blocked until direct user tap
@@ -420,6 +482,7 @@ export default function RecordDrawer({
       setIsSpinning(false);
       stopAllDecks();
     } else {
+      unlockBothDecks();
       setIsSpinning(true);
       isSpinningRef.current = true;
       if (record.status !== 'wantlist') {
@@ -431,6 +494,7 @@ export default function RecordDrawer({
 
   // Manual track switch (prev / next / dropdown) smoothly crossfades if already playing
   const handleSelectTrackIndex = (nextIdx) => {
+    unlockBothDecks();
     setSelectedTrackIndex(nextIdx);
     setElapsed(0);
     if (isSpinning) {
@@ -665,6 +729,7 @@ export default function RecordDrawer({
                                 setIsSpinning(false);
                                 stopAllDecks();
                               } else {
+                                unlockBothDecks();
                                 setIsSpinning(true);
                                 isSpinningRef.current = true;
                                 playTrackIndex(globalIdx, {
