@@ -874,8 +874,15 @@ button {
   border: 1px solid rgba(255, 255, 255, 0.22);
 }
 
+.vinyl-disc--lg {
+  animation: vinylSpin 2.6s linear infinite;
+  animation-play-state: paused;
+}
+
+.vinyl-disc--lg.is-spinning,
 .vinyl-disc.is-spinning {
   animation: vinylSpin 2.6s linear infinite;
+  animation-play-state: running;
 }
 
 @keyframes vinylSpin {
