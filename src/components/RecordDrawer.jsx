@@ -55,6 +55,7 @@ export default function RecordDrawer({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [selectedTrackIndex, setSelectedTrackIndex] = useState(0);
   const [elapsed, setElapsed] = useState(0);
+  const [lyricOffset, setLyricOffset] = useState(0);
   const [activeLyricLine, setActiveLyricLine] = useState('');
   const [audioLoading, setAudioLoading] = useState(false);
 
@@ -123,6 +124,7 @@ export default function RecordDrawer({
     setConfirmDelete(false);
     setSelectedTrackIndex(0);
     setElapsed(0);
+    setLyricOffset(0);
     setActiveLyricLine('');
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
 
@@ -229,6 +231,7 @@ export default function RecordDrawer({
   const handleSelectTrackIndex = (nextIdx) => {
     setSelectedTrackIndex(nextIdx);
     setElapsed(0);
+    setLyricOffset(0);
     const nextTrack = tracks[nextIdx] || null;
     if (isSpinning) {
       playTrackAudio(nextTrack, 0);
@@ -237,20 +240,21 @@ export default function RecordDrawer({
     }
   };
 
-  // Tapping any lyric line drops needle, plays audio, and seeks directly to that line
-  const handleSeekLyrics = (seconds) => {
-    setElapsed(seconds);
+  // Tapping any lyric line locks the lyric offset to what you currently hear
+  // (works even when a 30-second preview starts mid-song!)
+  const handleSeekLyrics = (lineTimeSec) => {
     if (!isSpinning) {
       setIsSpinning(true);
       isSpinningRef.current = true;
+      setElapsed(0);
+      setLyricOffset(lineTimeSec);
+      playTrackAudio(activeTrack, 0);
+      return;
     }
     const audio = audioRef.current;
-    if (audio && audio.src && Number.isFinite(audio.duration) && seconds < audio.duration) {
-      audio.currentTime = seconds;
-      audio.play().catch(() => {});
-    } else {
-      playTrackAudio(activeTrack, seconds);
-    }
+    const currentAudioPos =
+      audio && !audio.paused && !Number.isNaN(audio.currentTime) ? audio.currentTime : elapsed;
+    setLyricOffset(lineTimeSec - currentAudioPos);
   };
 
   // Auto-advance to the next track when audio finishes
@@ -259,10 +263,12 @@ export default function RecordDrawer({
       const nextIdx = selectedTrackIndex + 1;
       setSelectedTrackIndex(nextIdx);
       setElapsed(0);
+      setLyricOffset(0);
       playTrackAudio(tracks[nextIdx], 0);
     } else {
       setIsSpinning(false);
       setElapsed(0);
+      setLyricOffset(0);
     }
   };
 
@@ -435,7 +441,7 @@ export default function RecordDrawer({
             record={record}
             selectedTrackIndex={selectedTrackIndex}
             onSelectTrackIndex={handleSelectTrackIndex}
-            elapsed={elapsed}
+            elapsed={Math.max(0, elapsed + lyricOffset)}
             onSeek={handleSeekLyrics}
             onActiveLineChange={setActiveLyricLine}
           />

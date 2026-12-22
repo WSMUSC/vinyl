@@ -122,6 +122,7 @@ export default function LyricsPanel({
           <div className="lyrics-status">Instrumental track</div>
         ) : syncedLines.length > 0 ? (
           <div className="lyrics-lines">
+            <p className="lyrics-hint">Tap the line you hear to lock sync</p>
             {syncedLines.map((line, i) => {
               const isActive = i === activeLineIndex;
               const isPast = activeLineIndex >= 0 && i < activeLineIndex;
