@@ -5,6 +5,8 @@ import {
   Edit3,
   ExternalLink,
   Heart,
+  Maximize2,
+  Minimize2,
   Music2,
   Pause,
   Play,
@@ -39,6 +41,7 @@ export default function RecordDrawer({
   onMoveToOwned,
 }) {
   const [isSpinning, setIsSpinning] = useState(autoSpin);
+  const [isFullScreen, setIsFullScreen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [lyricsTrackIndex, setLyricsTrackIndex] = useState(0);
   const [syncRunning, setSyncRunning] = useState(false);
@@ -47,6 +50,7 @@ export default function RecordDrawer({
 
   useEffect(() => {
     setIsSpinning(autoSpin);
+    setIsFullScreen(false);
     setConfirmDelete(false);
     setLyricsTrackIndex(0);
     setSyncRunning(false);
@@ -75,11 +79,17 @@ export default function RecordDrawer({
   useEffect(() => {
     if (!record) return undefined;
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (isFullScreen) {
+          setIsFullScreen(false);
+        } else {
+          onClose();
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [record, onClose]);
+  }, [record, onClose, isFullScreen]);
 
   const tracks = useMemo(() => record?.tracks || [], [record?.tracks]);
   const activeTrack = tracks[lyricsTrackIndex] || tracks[0] || null;
@@ -207,9 +217,25 @@ export default function RecordDrawer({
                 <SleeveArtwork record={record} showLabelText={false} />
               </div>
 
-              <div className="turntable-platter">
+              <button
+                type="button"
+                className="turntable-platter turntable-platter-btn"
+                onClick={() => setIsFullScreen(true)}
+                aria-label="Open full-screen vinyl player"
+                title="Open full-screen vinyl player"
+              >
                 <VinylDisc record={record} spinning={isSpinning} size="lg" />
-              </div>
+              </button>
+
+              <button
+                type="button"
+                className="turntable-expand-btn"
+                onClick={() => setIsFullScreen(true)}
+                aria-label="Full-screen vinyl player"
+                title="Full-screen vinyl player"
+              >
+                <Maximize2 size={14} />
+              </button>
 
               <div
                 className={`tonearm ${isSpinning ? 'is-playing' : ''}`}
@@ -424,6 +450,106 @@ export default function RecordDrawer({
           </div>
         </div>
       </aside>
+
+      {/* Full-Screen Vinyl Player Overlay */}
+      {isFullScreen && (
+        <div
+          className="fs-player"
+          style={{
+            '--fs-glow':
+              Array.isArray(record.palette) && record.palette[1]
+                ? record.palette[1]
+                : '#d99b52',
+          }}
+          onClick={(e) => e.stopPropagation()}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Full-screen vinyl player for ${record.title}`}
+        >
+          <header className="fs-topbar">
+            <div className="fs-status">
+              <span className={`led-dot ${isSpinning ? 'is-on' : ''}`} />
+              <span className="mono-label">
+                {isSpinning ? `SIDE ${activeSide} · 33⅓ RPM` : 'STANDBY'}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setIsFullScreen(false)}
+              aria-label="Exit full-screen vinyl player"
+              title="Exit full screen"
+            >
+              <Minimize2 size={17} />
+            </button>
+          </header>
+
+          <div className="fs-turntable-stage">
+            <button
+              type="button"
+              className="fs-platter"
+              onClick={handleToggleSpin}
+              aria-label={isSpinning ? 'Lift needle' : 'Drop needle and spin'}
+              title={isSpinning ? 'Tap to lift needle' : 'Tap to drop needle & spin'}
+            >
+              <VinylDisc record={record} spinning={isSpinning} size="lg" />
+            </button>
+
+            <div
+              className={`fs-tonearm ${isSpinning ? 'is-playing' : ''}`}
+              style={{ '--needle-angle': `${needleAngle.toFixed(2)}deg` }}
+              aria-hidden="true"
+            >
+              <div className="fs-tonearm-base" />
+              <div className="fs-tonearm-rod" />
+              <div className="fs-tonearm-headshell" />
+            </div>
+          </div>
+
+          <footer className="fs-footer">
+            <div className="fs-meta">
+              <p className="fs-artist">{record.artist}</p>
+              <h2 className="fs-title">{record.title}</h2>
+            </div>
+
+            {tracks.length > 0 && (
+              <select
+                aria-label="Select track"
+                className="fs-track-select"
+                value={lyricsTrackIndex}
+                onChange={(e) => handleSelectTrackIndex(Number(e.target.value))}
+              >
+                {tracks.map((t, i) => (
+                  <option key={i} value={i}>
+                    {t.number ? `${t.number} · ` : `${i + 1}. `}
+                    {t.title}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <div className="fs-actions">
+              <button
+                type="button"
+                className={`btn ${isSpinning ? 'btn--secondary' : 'btn--primary'}`}
+                onClick={handleToggleSpin}
+              >
+                {isSpinning ? <Pause size={15} /> : <Play size={15} />}
+                {isSpinning ? 'Lift Needle' : 'Drop Needle & Spin'}
+              </button>
+              <a
+                href={openHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn--ghost"
+              >
+                <Music2 size={15} />
+                {streamEmbed ? `Open in ${streamEmbed.provider}` : 'Apple Music'}
+              </a>
+            </div>
+          </footer>
+        </div>
+      )}
     </div>
   );
 }

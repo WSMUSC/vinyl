@@ -986,6 +986,199 @@ button {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
 }
 
+.turntable-platter-btn {
+  border: none;
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+
+.turntable-platter-btn:hover {
+  transform: scale(1.025);
+}
+
+.turntable-expand-btn {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: rgba(15, 15, 16, 0.6);
+  color: var(--ink-secondary);
+  display: grid;
+  place-items: center;
+  z-index: 4;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.turntable-expand-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+}
+
+/* ==================== FULL-SCREEN VINYL PLAYER ==================== */
+.fs-player {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  width: 100vw;
+  height: 100dvh;
+  background:
+    radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--fs-glow, #d99b52) 18%, transparent), transparent 62%),
+    #0b0b0c;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 24px calc(24px + env(safe-area-inset-bottom, 0px));
+  animation: fsFadeIn 0.22s ease;
+}
+
+@keyframes fsFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.fs-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.fs-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fs-turntable-stage {
+  --fs-platter: min(74vw, 52dvh, 440px);
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  overflow: hidden;
+}
+
+.fs-platter {
+  width: var(--fs-platter);
+  height: var(--fs-platter);
+  padding: calc(var(--fs-platter) * 0.03);
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: radial-gradient(circle, #1c1c20, #0e0e10);
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+
+.fs-tonearm {
+  position: absolute;
+  top: calc(50% - var(--fs-platter) * 0.44);
+  left: calc(50% + var(--fs-platter) * 0.53);
+  width: calc(var(--fs-platter) * 0.12);
+  height: calc(var(--fs-platter) * 0.72);
+  transform-origin: calc(var(--fs-platter) * 0.06) calc(var(--fs-platter) * 0.06);
+  transform: rotate(var(--needle-angle, -6deg));
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.fs-tonearm.is-playing {
+  transition: transform 0.35s linear;
+}
+
+.fs-tonearm-base {
+  width: calc(var(--fs-platter) * 0.12);
+  height: calc(var(--fs-platter) * 0.12);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #d4d4d8, #52525b);
+  border: 2px solid #27272a;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+}
+
+.fs-tonearm-rod {
+  width: max(3px, calc(var(--fs-platter) * 0.016));
+  height: calc(var(--fs-platter) * 0.54);
+  margin: -2px auto 0;
+  background: linear-gradient(90deg, #a1a1aa, #f4f4f5, #71717a);
+  border-radius: 2px;
+}
+
+.fs-tonearm-headshell {
+  width: calc(var(--fs-platter) * 0.065);
+  height: calc(var(--fs-platter) * 0.11);
+  margin: -3px auto 0;
+  border-radius: 3px;
+  background: #18181b;
+  border: 1px solid var(--accent-warm);
+  transform: rotate(12deg);
+}
+
+.fs-footer {
+  max-width: 520px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.fs-meta {
+  width: 100%;
+}
+
+.fs-artist {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ink-secondary);
+}
+
+.fs-title {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.3rem, 3.6vw, 1.85rem);
+  line-height: 1.15;
+}
+
+.fs-track-select {
+  max-width: 100%;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink);
+  font-size: 0.84rem;
+  outline: none;
+}
+
+.fs-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fs-actions a {
+  text-decoration: none;
+}
+
 .tonearm {
   position: absolute;
   top: 24px;
