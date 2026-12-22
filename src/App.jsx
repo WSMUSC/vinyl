@@ -5,6 +5,7 @@ import {
   Heart,
   LayoutGrid,
   List,
+  MoreHorizontal,
   Plus,
   RotateCcw,
   Search,
@@ -15,7 +16,6 @@ import {
 import RecordCard from './components/RecordCard';
 import RecordDrawer from './components/RecordDrawer';
 import RecordModal from './components/RecordModal';
-import StatsStrip from './components/StatsStrip';
 import {
   exportCollectionJson,
   fetchDefaultCollection,
@@ -25,13 +25,13 @@ import {
 } from './utils/storage';
 
 const SORT_OPTIONS = [
-  { value: 'added-desc', label: 'Recently Added' },
-  { value: 'artist-asc', label: 'Artist A–Z' },
-  { value: 'title-asc', label: 'Album A–Z' },
-  { value: 'year-desc', label: 'Year (Newest)' },
-  { value: 'year-asc', label: 'Year (Oldest)' },
+  { value: 'added-desc', label: 'Recent' },
+  { value: 'artist-asc', label: 'Artist' },
+  { value: 'title-asc', label: 'Title' },
+  { value: 'year-desc', label: 'Newest' },
+  { value: 'year-asc', label: 'Oldest' },
   { value: 'spins-desc', label: 'Most Spun' },
-  { value: 'rating-desc', label: 'Highest Rated' },
+  { value: 'rating-desc', label: 'Top Rated' },
 ];
 
 export default function App() {
@@ -39,15 +39,15 @@ export default function App() {
   const [isLoaded, setIsLoaded] = useState(false);
 
   // Navigation & filters
-  const [activeTab, setActiveTab] = useState('owned'); // 'owned' | 'wantlist'
+  const [activeTab, setActiveTab] = useState('owned');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGenre, setSelectedGenre] = useState('All');
-  const [selectedDecade, setSelectedDecade] = useState('All');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [sortBy, setSortBy] = useState('added-desc');
-  const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
+  const [viewMode, setViewMode] = useState('grid');
 
-  // Active drawer & modal
+  // Menus, drawer & modal
+  const [menuOpen, setMenuOpen] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [autoSpinDrawer, setAutoSpinDrawer] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -57,11 +57,12 @@ export default function App() {
   const [toast, setToast] = useState('');
   const toastTimer = useRef(null);
   const importInputRef = useRef(null);
+  const menuRef = useRef(null);
 
   const showToast = (msg) => {
     setToast(msg);
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(''), 3000);
+    toastTimer.current = setTimeout(() => setToast(''), 2600);
   };
 
   useEffect(() => {
@@ -82,6 +83,17 @@ export default function App() {
     }
   }, [records, isLoaded]);
 
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onDocClick = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [menuOpen]);
+
   const tabRecords = useMemo(
     () =>
       records.filter((r) =>
@@ -95,25 +107,11 @@ export default function App() {
     return ['All', ...Array.from(set).sort()];
   }, [tabRecords]);
 
-  const availableDecades = useMemo(() => {
-    const set = new Set(
-      tabRecords
-        .map((r) => Math.floor(Number(r.year) / 10) * 10)
-        .filter((d) => !Number.isNaN(d) && d >= 1900),
-    );
-    return ['All', ...Array.from(set).sort((a, b) => a - b).map((d) => `${d}s`)];
-  }, [tabRecords]);
-
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
     const filtered = tabRecords.filter((rec) => {
       if (selectedGenre !== 'All' && rec.genre !== selectedGenre) return false;
-      if (selectedDecade !== 'All') {
-        const decadeNum = parseInt(selectedDecade, 10);
-        const recDecade = Math.floor(Number(rec.year) / 10) * 10;
-        if (recDecade !== decadeNum) return false;
-      }
       if (favoritesOnly && !rec.favorite) return false;
 
       if (q) {
@@ -153,7 +151,7 @@ export default function App() {
           return (b.addedAt || '').localeCompare(a.addedAt || '');
       }
     });
-  }, [tabRecords, searchQuery, selectedGenre, selectedDecade, favoritesOnly, sortBy]);
+  }, [tabRecords, searchQuery, selectedGenre, favoritesOnly, sortBy]);
 
   const selectedRecord = useMemo(
     () => records.find((r) => r.id === selectedId) || null,
@@ -169,7 +167,6 @@ export default function App() {
     [records],
   );
 
-  // Actions
   const handleSelectRecord = (rec) => {
     setAutoSpinDrawer(false);
     setSelectedId(rec.id);
@@ -178,7 +175,7 @@ export default function App() {
   const handleSpinRandom = () => {
     const pool = filteredRecords.length > 0 ? filteredRecords : tabRecords;
     if (pool.length === 0) {
-      showToast('No records to spin in this view.');
+      showToast('Add a record first to spin.');
       return;
     }
     const pick = pool[Math.floor(Math.random() * pool.length)];
@@ -187,7 +184,7 @@ export default function App() {
     if (pick.status !== 'wantlist') {
       handleLogSpin(pick.id, false);
     }
-    showToast(`Now spinning: ${pick.title} — ${pick.artist}`);
+    showToast(`Spinning ${pick.title}`);
   };
 
   const handleToggleFavorite = (id) => {
@@ -205,7 +202,7 @@ export default function App() {
           : r,
       ),
     );
-    if (notify) showToast('Spin logged to listening history!');
+    if (notify) showToast('Spin logged');
   };
 
   const handleMoveToOwned = (id) => {
@@ -216,7 +213,7 @@ export default function App() {
       ),
     );
     setActiveTab('owned');
-    showToast('Moved from Wantlist to your Crate!');
+    showToast('Moved to Collection');
   };
 
   const handleSaveRecord = (saved) => {
@@ -230,85 +227,76 @@ export default function App() {
     setModalOpen(false);
     setEditingRecord(null);
     setSelectedId(saved.id);
-    showToast(editingRecord ? 'Record updated!' : `Added "${saved.title}" to crate!`);
+    showToast(editingRecord ? 'Updated' : `Added ${saved.title}`);
   };
 
   const handleDeleteRecord = (id) => {
     const target = records.find((r) => r.id === id);
     setRecords((prev) => prev.filter((r) => r.id !== id));
     setSelectedId(null);
-    if (target) showToast(`Removed "${target.title}".`);
+    if (target) showToast(`Removed ${target.title}`);
   };
 
   const handleExport = () => {
+    setMenuOpen(false);
     exportCollectionJson(records);
-    showToast('Exported collection.json (ready for backup or GitHub).');
+    showToast('Exported collection.json');
   };
 
   const handleImportFile = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
+    setMenuOpen(false);
     if (!file) return;
     try {
       const text = await file.text();
       const imported = parseImportedCollection(text);
       setRecords(imported);
       setSelectedId(null);
-      showToast(`Imported ${imported.length} records.`);
+      showToast(`Imported ${imported.length} records`);
     } catch (err) {
       showToast(`Import failed: ${err.message}`);
     }
   };
 
-  const handleResetDemo = async () => {
+  const handleReset = async () => {
+    setMenuOpen(false);
     const defaults = await fetchDefaultCollection();
     setRecords(defaults);
     setSelectedId(null);
-    showToast(
-      defaults.length > 0
-        ? `Restored ${defaults.length} records from collection.json.`
-        : 'Cleared crate to empty.',
-    );
+    showToast(defaults.length > 0 ? `Restored ${defaults.length} records` : 'Collection cleared');
   };
 
   const clearFilters = () => {
     setSearchQuery('');
     setSelectedGenre('All');
-    setSelectedDecade('All');
     setFavoritesOnly(false);
   };
 
   const hasActiveFilters =
-    searchQuery.trim() !== '' ||
-    selectedGenre !== 'All' ||
-    selectedDecade !== 'All' ||
-    favoritesOnly;
+    searchQuery.trim() !== '' || selectedGenre !== 'All' || favoritesOnly;
 
   return (
     <div className="app-shell">
-      {/* Top Header */}
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
-            <div className="brand-mark" aria-hidden="true">
-              <Disc3 size={22} />
-            </div>
-            <div>
-              <h1 className="brand-title">Wax &amp; Sleeve</h1>
-              <p className="brand-subtitle">Analog Vinyl Catalog</p>
-            </div>
+            <Disc3 size={20} className="brand-icon" aria-hidden="true" />
+            <h1 className="brand-title">Vinyl</h1>
           </div>
 
           <div className="topbar-actions">
-            <button
-              type="button"
-              className="btn btn--secondary"
-              onClick={handleSpinRandom}
-              title="Pick a random record and drop the needle"
-            >
-              <Shuffle size={15} />
-              <span>Spin Random</span>
-            </button>
+            {tabRecords.length > 1 && (
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={handleSpinRandom}
+                aria-label="Spin random record"
+                title="Spin random"
+              >
+                <Shuffle size={16} />
+              </button>
+            )}
 
             <button
               type="button"
@@ -318,20 +306,57 @@ export default function App() {
                 setModalOpen(true);
               }}
             >
-              <Plus size={16} />
-              <span>Add Record</span>
+              <Plus size={15} />
+              <span>Add</span>
             </button>
+
+            <div className="menu-anchor" ref={menuRef}>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                aria-label="More options"
+                aria-expanded={menuOpen}
+              >
+                <MoreHorizontal size={17} />
+              </button>
+
+              {menuOpen && (
+                <div className="dropdown-menu" role="menu">
+                  <button type="button" role="menuitem" onClick={handleExport}>
+                    <Download size={14} />
+                    <span>Export JSON</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => importInputRef.current?.click()}
+                  >
+                    <Upload size={14} />
+                    <span>Import JSON</span>
+                  </button>
+                  <button type="button" role="menuitem" onClick={handleReset}>
+                    <RotateCcw size={14} />
+                    <span>Reset Collection</span>
+                  </button>
+                </div>
+              )}
+              <input
+                ref={importInputRef}
+                type="file"
+                accept="application/json,.json"
+                onChange={handleImportFile}
+                hidden
+              />
+            </div>
           </div>
         </div>
       </header>
 
       <main className="main-container">
-        {/* Stats Telemetry Strip */}
-        <StatsStrip records={records} />
-
-        {/* Shelf Tabs + Backup Tools */}
-        <div className="shelf-bar">
-          <div className="shelf-tabs" role="tablist" aria-label="Collection shelves">
+        {/* Minimal Shelf Tabs + Controls */}
+        <div className="toolbar">
+          <div className="shelf-tabs" role="tablist" aria-label="Shelves">
             <button
               type="button"
               role="tab"
@@ -340,10 +365,9 @@ export default function App() {
               onClick={() => {
                 setActiveTab('owned');
                 setSelectedGenre('All');
-                setSelectedDecade('All');
               }}
             >
-              My Crate
+              Collection
               <span className="tab-count">{ownedCount}</span>
             </button>
 
@@ -355,7 +379,6 @@ export default function App() {
               onClick={() => {
                 setActiveTab('wantlist');
                 setSelectedGenre('All');
-                setSelectedDecade('All');
               }}
             >
               Wantlist
@@ -363,161 +386,113 @@ export default function App() {
             </button>
           </div>
 
-          <div className="shelf-utilities">
-            <button
-              type="button"
-              className="util-btn"
-              onClick={handleExport}
-              title="Download collection.json backup"
-            >
-              <Download size={14} />
-              <span>Export</span>
-            </button>
-            <button
-              type="button"
-              className="util-btn"
-              onClick={() => importInputRef.current?.click()}
-              title="Import collection.json"
-            >
-              <Upload size={14} />
-              <span>Import</span>
-            </button>
-            <input
-              ref={importInputRef}
-              type="file"
-              accept="application/json,.json"
-              onChange={handleImportFile}
-              hidden
-            />
-            <button
-              type="button"
-              className="util-btn"
-              onClick={handleResetDemo}
-              title="Reset crate to published collection.json"
-            >
-              <RotateCcw size={14} />
-              <span>Reset</span>
-            </button>
-          </div>
-        </div>
+          {tabRecords.length > 0 && (
+            <div className="toolbar-controls">
+              <div className="search-box">
+                <Search size={14} className="search-icon" />
+                <input
+                  type="search"
+                  placeholder="Search..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    className="search-clear"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
 
-        {/* Search, Filters & Sort Controls */}
-        <section className="controls-panel" aria-label="Filter and sort records">
-          <div className="search-box">
-            <Search size={16} className="search-icon" />
-            <input
-              type="search"
-              placeholder="Search artist, album, label, or track..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            {searchQuery && (
+              <select
+                aria-label="Sort records"
+                className="control-select"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+
               <button
                 type="button"
-                className="search-clear"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
+                className={`icon-btn fav-btn ${favoritesOnly ? 'is-active' : ''}`}
+                onClick={() => setFavoritesOnly((prev) => !prev)}
+                aria-label="Favorites only"
+                title="Favorites only"
               >
-                <X size={14} />
+                <Heart size={15} fill={favoritesOnly ? 'currentColor' : 'none'} />
               </button>
-            )}
-          </div>
 
-          <div className="controls-right">
-            <select
-              aria-label="Filter by decade"
-              className="control-select"
-              value={selectedDecade}
-              onChange={(e) => setSelectedDecade(e.target.value)}
-            >
-              {availableDecades.map((d) => (
-                <option key={d} value={d}>
-                  {d === 'All' ? 'All Decades' : d}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Sort records"
-              className="control-select"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-            >
-              {SORT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              className={`fav-filter-btn ${favoritesOnly ? 'is-active' : ''}`}
-              onClick={() => setFavoritesOnly((prev) => !prev)}
-              title="Show favorites only"
-            >
-              <Heart size={15} fill={favoritesOnly ? 'currentColor' : 'none'} />
-              <span>Favorites</span>
-            </button>
-
-            <div className="view-toggle" role="group" aria-label="View mode">
-              <button
-                type="button"
-                className={viewMode === 'grid' ? 'is-active' : ''}
-                onClick={() => setViewMode('grid')}
-                aria-label="Grid view"
-                title="Sleeve grid view"
-              >
-                <LayoutGrid size={16} />
-              </button>
-              <button
-                type="button"
-                className={viewMode === 'list' ? 'is-active' : ''}
-                onClick={() => setViewMode('list')}
-                aria-label="List view"
-                title="Catalog list view"
-              >
-                <List size={16} />
-              </button>
+              <div className="view-toggle" role="group" aria-label="View mode">
+                <button
+                  type="button"
+                  className={viewMode === 'grid' ? 'is-active' : ''}
+                  onClick={() => setViewMode('grid')}
+                  aria-label="Grid view"
+                >
+                  <LayoutGrid size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={viewMode === 'list' ? 'is-active' : ''}
+                  onClick={() => setViewMode('list')}
+                  aria-label="List view"
+                >
+                  <List size={15} />
+                </button>
+              </div>
             </div>
-          </div>
-        </section>
-
-        {/* Genre Filter Pills */}
-        <div className="genre-strip" role="group" aria-label="Filter by genre">
-          {availableGenres.map((genre) => (
-            <button
-              key={genre}
-              type="button"
-              className={`filter-pill ${selectedGenre === genre ? 'is-active' : ''}`}
-              onClick={() => setSelectedGenre(genre)}
-            >
-              {genre}
-            </button>
-          ))}
-          {hasActiveFilters && (
-            <button type="button" className="filter-pill filter-pill--clear" onClick={clearFilters}>
-              Clear filters
-            </button>
           )}
         </div>
 
-        {/* Crate Grid or Catalog List */}
+        {/* Genre Pills (only when 2+ genres exist) */}
+        {availableGenres.length > 2 && (
+          <div className="genre-strip" role="group" aria-label="Filter by genre">
+            {availableGenres.map((genre) => (
+              <button
+                key={genre}
+                type="button"
+                className={`filter-pill ${selectedGenre === genre ? 'is-active' : ''}`}
+                onClick={() => setSelectedGenre(genre)}
+              >
+                {genre}
+              </button>
+            ))}
+            {hasActiveFilters && (
+              <button type="button" className="filter-pill filter-pill--clear" onClick={clearFilters}>
+                Clear
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Crate Grid or List */}
         {!isLoaded ? (
           <div className="empty-state">
-            <Disc3 size={34} className="spin-slow" />
-            <p>Digging through your crate…</p>
+            <Disc3 size={28} className="spin-slow" />
           </div>
         ) : filteredRecords.length === 0 ? (
           <div className="empty-state">
-            <Disc3 size={36} />
-            <h3>No records match this crate</h3>
+            <Disc3 size={30} className="empty-disc" />
+            <h3>
+              {hasActiveFilters
+                ? 'No matching records'
+                : activeTab === 'wantlist'
+                  ? 'Your wantlist is empty'
+                  : 'Your collection is empty'}
+            </h3>
             <p>
               {hasActiveFilters
-                ? 'Try clearing your search or genre filters.'
-                : activeTab === 'wantlist'
-                  ? 'Add grails and future pressings to your wantlist.'
-                  : 'Start building your analog library by adding your first LP.'}
+                ? 'Try clearing your search or filters.'
+                : 'Add an album manually or auto-fill directly from Apple Music.'}
             </p>
             {hasActiveFilters ? (
               <button type="button" className="btn btn--secondary" onClick={clearFilters}>
@@ -532,8 +507,8 @@ export default function App() {
                   setModalOpen(true);
                 }}
               >
-                <Plus size={16} />
-                Add Your First Record
+                <Plus size={15} />
+                Add Record
               </button>
             )}
           </div>
@@ -556,7 +531,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Turntable Detail Drawer */}
       <RecordDrawer
         record={selectedRecord}
         autoSpin={autoSpinDrawer}
@@ -571,7 +545,6 @@ export default function App() {
         onMoveToOwned={handleMoveToOwned}
       />
 
-      {/* Add / Edit Record Modal */}
       <RecordModal
         isOpen={modalOpen}
         initialRecord={editingRecord}
@@ -583,10 +556,8 @@ export default function App() {
         onSave={handleSaveRecord}
       />
 
-      {/* Toast Notification */}
       {toast && (
         <div className="toast" role="status" aria-live="polite">
-          <Disc3 size={15} />
           <span>{toast}</span>
         </div>
       )}

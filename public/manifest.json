@@ -1,13 +1,13 @@
 {
-  "name": "Wax & Sleeve — Vinyl Collection",
+  "name": "Vinyl",
   "short_name": "Vinyl",
-  "description": "Catalog, browse, and stream your vinyl record collection.",
+  "description": "Minimal vinyl record collection.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#14100d",
-  "theme_color": "#14100d",
+  "background_color": "#0f0f10",
+  "theme_color": "#0f0f10",
   "icons": [
     {
       "src": "./icons/icon-192.png",
