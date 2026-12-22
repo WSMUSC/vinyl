@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import SleeveArtwork from './SleeveArtwork';
 import VinylDisc from './VinylDisc';
-import LyricsPanel from './LyricsPanel';
 import { VINYL_COLORS } from '../utils/vinylThemes';
 import { buildSearchLinks, parseStreamEmbed } from '../utils/streamEmbed';
 import { lookupTrackPreviewUrl } from '../utils/appleMusicSearch';
@@ -55,8 +54,6 @@ export default function RecordDrawer({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [selectedTrackIndex, setSelectedTrackIndex] = useState(0);
   const [elapsed, setElapsed] = useState(0);
-  const [lyricOffset, setLyricOffset] = useState(0);
-  const [activeLyricLine, setActiveLyricLine] = useState('');
   const [audioLoading, setAudioLoading] = useState(false);
 
   const scrollRef = useRef(null);
@@ -124,8 +121,6 @@ export default function RecordDrawer({
     setConfirmDelete(false);
     setSelectedTrackIndex(0);
     setElapsed(0);
-    setLyricOffset(0);
-    setActiveLyricLine('');
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
 
     if (autoSpin && record) {
@@ -231,7 +226,6 @@ export default function RecordDrawer({
   const handleSelectTrackIndex = (nextIdx) => {
     setSelectedTrackIndex(nextIdx);
     setElapsed(0);
-    setLyricOffset(0);
     const nextTrack = tracks[nextIdx] || null;
     if (isSpinning) {
       playTrackAudio(nextTrack, 0);
@@ -240,35 +234,16 @@ export default function RecordDrawer({
     }
   };
 
-  // Tapping any lyric line locks the lyric offset to what you currently hear
-  // (works even when a 30-second preview starts mid-song!)
-  const handleSeekLyrics = (lineTimeSec) => {
-    if (!isSpinning) {
-      setIsSpinning(true);
-      isSpinningRef.current = true;
-      setElapsed(0);
-      setLyricOffset(lineTimeSec);
-      playTrackAudio(activeTrack, 0);
-      return;
-    }
-    const audio = audioRef.current;
-    const currentAudioPos =
-      audio && !audio.paused && !Number.isNaN(audio.currentTime) ? audio.currentTime : elapsed;
-    setLyricOffset(lineTimeSec - currentAudioPos);
-  };
-
   // Auto-advance to the next track when audio finishes
   const handleAudioEnded = () => {
     if (selectedTrackIndex + 1 < tracks.length) {
       const nextIdx = selectedTrackIndex + 1;
       setSelectedTrackIndex(nextIdx);
       setElapsed(0);
-      setLyricOffset(0);
       playTrackAudio(tracks[nextIdx], 0);
     } else {
       setIsSpinning(false);
       setElapsed(0);
-      setLyricOffset(0);
     }
   };
 
@@ -435,16 +410,6 @@ export default function RecordDrawer({
               </a>
             </div>
           </div>
-
-          {/* Automatic Synced Lyrics (synced directly to turntable audio) */}
-          <LyricsPanel
-            record={record}
-            selectedTrackIndex={selectedTrackIndex}
-            onSelectTrackIndex={handleSelectTrackIndex}
-            elapsed={Math.max(0, elapsed + lyricOffset)}
-            onSeek={handleSeekLyrics}
-            onActiveLineChange={setActiveLyricLine}
-          />
 
           {/* Embedded Apple Music Player (when linked) */}
           {streamEmbed && (
@@ -646,10 +611,6 @@ export default function RecordDrawer({
           </div>
 
           <footer className="fs-footer">
-            {activeLyricLine && isSpinning && (
-              <p className="fs-live-lyric">{activeLyricLine}</p>
-            )}
-
             <div className="fs-track-info">
               {activeTrack ? (
                 <>
