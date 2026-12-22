@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
+  Disc3,
   ExternalLink,
   ImagePlus,
+  KeyRound,
   Link2,
   Loader2,
   Music2,
@@ -29,6 +31,12 @@ import {
   searchAppleMusicAlbums,
 } from '../utils/appleMusicSearch';
 import { extractCoverColors } from '../utils/extractCoverColors';
+import {
+  fetchDiscogsReleaseDetails,
+  getDiscogsToken,
+  saveDiscogsToken,
+  searchDiscogsVinyl,
+} from '../utils/discogsSearch';
 
 function createEmptyRecord(defaultStatus = 'owned') {
   return {
@@ -77,6 +85,16 @@ export default function RecordModal({
   const [amFillingId, setAmFillingId] = useState(null);
   const [amError, setAmError] = useState('');
 
+  // Discogs real pressing lookup state
+  const [discogsOpen, setDiscogsOpen] = useState(false);
+  const [discogsToken, setDiscogsTokenState] = useState(() => getDiscogsToken());
+  const [discogsTokenInput, setDiscogsTokenInput] = useState(() => getDiscogsToken());
+  const [discogsResults, setDiscogsResults] = useState([]);
+  const [discogsPhotos, setDiscogsPhotos] = useState([]);
+  const [discogsSearching, setDiscogsSearching] = useState(false);
+  const [discogsLoadingId, setDiscogsLoadingId] = useState(null);
+  const [discogsError, setDiscogsError] = useState('');
+
   useEffect(() => {
     if (!isOpen) return;
     setUploadError('');
@@ -85,6 +103,15 @@ export default function RecordModal({
     setAmError('');
     setAmSearching(false);
     setAmFillingId(null);
+    const savedTok = getDiscogsToken();
+    setDiscogsTokenState(savedTok);
+    setDiscogsTokenInput(savedTok);
+    setDiscogsOpen(false);
+    setDiscogsResults([]);
+    setDiscogsPhotos([]);
+    setDiscogsError('');
+    setDiscogsSearching(false);
+    setDiscogsLoadingId(null);
     if (initialRecord) {
       setForm({
         ...createEmptyRecord(initialRecord.status),
@@ -202,6 +229,68 @@ export default function RecordModal({
       updateField('vinylImageUrl', dataUrl);
     } catch (err) {
       setUploadError(err.message || 'Could not process that vinyl photo.');
+    }
+  };
+
+  const runDiscogsSearch = async (tokenToUse = discogsToken) => {
+    const q = `${form.artist} ${form.title}`.trim();
+    if (!q) {
+      setDiscogsError('Enter an album title or artist first.');
+      return;
+    }
+    if (!tokenToUse) {
+      setDiscogsOpen(true);
+      return;
+    }
+    setDiscogsOpen(true);
+    setDiscogsSearching(true);
+    setDiscogsError('');
+    setDiscogsPhotos([]);
+    try {
+      const items = await searchDiscogsVinyl(q, tokenToUse);
+      setDiscogsResults(items);
+      if (items.length === 0) {
+        setDiscogsError('No vinyl pressings found on Discogs for that title.');
+      }
+    } catch (err) {
+      setDiscogsError(err.message || 'Could not search Discogs.');
+    } finally {
+      setDiscogsSearching(false);
+    }
+  };
+
+  const handleSaveDiscogsToken = () => {
+    const clean = discogsTokenInput.trim();
+    saveDiscogsToken(clean);
+    setDiscogsTokenState(clean);
+    if (clean) {
+      runDiscogsSearch(clean);
+    }
+  };
+
+  const handleSelectDiscogsRelease = async (release) => {
+    setDiscogsLoadingId(release.id);
+    setDiscogsError('');
+    try {
+      const details = await fetchDiscogsReleaseDetails(release.id, discogsToken);
+      if (details) {
+        setForm((prev) => ({
+          ...prev,
+          label: details.label || prev.label,
+          catalogNumber: details.catalogNumber || prev.catalogNumber,
+          year: details.year || prev.year,
+          vinylColor: details.suggestedColor || prev.vinylColor,
+          notes:
+            prev.notes ||
+            [details.pressingText, details.country].filter(Boolean).join(' · '),
+        }));
+        setDiscogsPhotos(details.images || []);
+        setDiscogsResults([]);
+      }
+    } catch (err) {
+      setDiscogsError(err.message || 'Could not load Discogs pressing photos.');
+    } finally {
+      setDiscogsLoadingId(null);
     }
   };
 
@@ -618,33 +707,119 @@ export default function RecordModal({
                 <div className="field-group">
                   <div className="vinyl-color-head">
                     <label>Physical Vinyl Appearance</label>
-                    {(form.title.trim() || form.artist.trim()) && (
-                      <div className="vinyl-lookup-links">
-                        <a
-                          href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(
-                            `${form.artist} ${form.title} vinyl record`,
-                          )}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="discogs-lookup-link"
-                        >
-                          Photos
-                          <ExternalLink size={11} />
-                        </a>
-                        <a
-                          href={`https://www.discogs.com/search/?q=${encodeURIComponent(
-                            `${form.artist} ${form.title}`.trim(),
-                          )}&format_exact=Vinyl&type=release`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="discogs-lookup-link"
-                        >
-                          Discogs
-                          <ExternalLink size={11} />
-                        </a>
-                      </div>
-                    )}
+                    <div className="vinyl-lookup-links">
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--sm"
+                        onClick={() => runDiscogsSearch()}
+                        disabled={discogsSearching}
+                      >
+                        {discogsSearching ? (
+                          <Loader2 size={12} className="spin-slow" />
+                        ) : (
+                          <Disc3 size={12} />
+                        )}
+                        <span>Find Real Pressing (Discogs)</span>
+                      </button>
+                    </div>
                   </div>
+
+                  {/* Discogs Real Pressing Picker & Collector Photos */}
+                  {discogsOpen && (
+                    <div className="discogs-panel">
+                      {!discogsToken ? (
+                        <div className="discogs-token-setup">
+                          <p>
+                            <KeyRound size={13} className="inline-icon" /> Paste your free{' '}
+                            <a
+                              href="https://www.discogs.com/settings/developers"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              Discogs Personal Access Token
+                            </a>{' '}
+                            to browse real physical vinyl pressings &amp; photos.
+                          </p>
+                          <div className="discogs-token-row">
+                            <input
+                              type="password"
+                              placeholder="Paste Discogs token..."
+                              value={discogsTokenInput}
+                              onChange={(e) => setDiscogsTokenInput(e.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn--primary btn--sm"
+                              onClick={handleSaveDiscogsToken}
+                              disabled={!discogsTokenInput.trim()}
+                            >
+                              Connect
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          {discogsError && <p className="form-error">{discogsError}</p>}
+
+                          {discogsResults.length > 0 && (
+                            <div className="am-results-list">
+                              {discogsResults.map((rel) => (
+                                <button
+                                  key={rel.id}
+                                  type="button"
+                                  className="am-result-item"
+                                  disabled={discogsLoadingId !== null}
+                                  onClick={() => handleSelectDiscogsRelease(rel)}
+                                >
+                                  {rel.thumb && (
+                                    <img src={rel.thumb} alt="" className="am-result-thumb" />
+                                  )}
+                                  <div className="am-result-info">
+                                    <div className="am-result-title">{rel.title}</div>
+                                    <div className="am-result-sub">
+                                      {[rel.year, rel.country, rel.label, rel.formats]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                    </div>
+                                  </div>
+                                  <span className="am-result-cta">
+                                    {discogsLoadingId === rel.id ? (
+                                      <Loader2 size={13} className="spin-slow" />
+                                    ) : (
+                                      'Photos'
+                                    )}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {discogsPhotos.length > 0 && (
+                            <div className="discogs-photos-wrap">
+                              <div className="discogs-photos-label">
+                                Tap a photo of the physical vinyl to put it on the turntable:
+                              </div>
+                              <div className="discogs-photos-strip">
+                                {discogsPhotos.map((img, i) => (
+                                  <button
+                                    key={i}
+                                    type="button"
+                                    className={`discogs-photo-btn ${
+                                      form.vinylImageUrl === img.uri ? 'is-active' : ''
+                                    }`}
+                                    onClick={() => updateField('vinylImageUrl', img.uri)}
+                                    title="Use as spinning vinyl disc"
+                                  >
+                                    <img src={img.thumb} alt="" />
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
 
                   {/* Custom Physical Vinyl Photo (Camera / Photo Library / URL) */}
                   <div className="vinyl-photo-row">

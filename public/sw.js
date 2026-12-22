@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vinyl-v14';
+const CACHE_NAME = 'vinyl-v15';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

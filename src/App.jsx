@@ -3,6 +3,7 @@ import {
   Disc3,
   Download,
   Heart,
+  KeyRound,
   LayoutGrid,
   List,
   MoreHorizontal,
@@ -23,6 +24,7 @@ import {
   parseImportedCollection,
   saveCollection,
 } from './utils/storage';
+import { getDiscogsToken, saveDiscogsToken } from './utils/discogsSearch';
 
 const SORT_OPTIONS = [
   { value: 'added-desc', label: 'Recent' },
@@ -48,6 +50,8 @@ export default function App() {
 
   // Menus, drawer & modal
   const [menuOpen, setMenuOpen] = useState(false);
+  const [discogsModalOpen, setDiscogsModalOpen] = useState(false);
+  const [discogsTokenDraft, setDiscogsTokenDraft] = useState(() => getDiscogsToken());
   const [selectedId, setSelectedId] = useState(null);
   const [autoSpinDrawer, setAutoSpinDrawer] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -323,6 +327,18 @@ export default function App() {
 
               {menuOpen && (
                 <div className="dropdown-menu" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setDiscogsTokenDraft(getDiscogsToken());
+                      setDiscogsModalOpen(true);
+                    }}
+                  >
+                    <KeyRound size={14} />
+                    <span>{getDiscogsToken() ? 'Discogs (Connected)' : 'Connect Discogs'}</span>
+                  </button>
                   <button type="button" role="menuitem" onClick={handleExport}>
                     <Download size={14} />
                     <span>Export JSON</span>
@@ -555,6 +571,81 @@ export default function App() {
         }}
         onSave={handleSaveRecord}
       />
+
+      {discogsModalOpen && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setDiscogsModalOpen(false)}
+          role="presentation"
+        >
+          <div
+            className="token-dialog"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="discogs-dialog-title"
+          >
+            <header className="modal-header">
+              <h2 id="discogs-dialog-title">Discogs Token</h2>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setDiscogsModalOpen(false)}
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+            </header>
+            <div className="token-dialog-body">
+              <p>
+                Connect your free Discogs Personal Access Token to browse real vinyl pressings and
+                collector disc photos. Stored only on this device.
+              </p>
+              <a
+                href="https://www.discogs.com/settings/developers"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="token-help-link"
+              >
+                Get a free token at discogs.com/settings/developers ↗
+              </a>
+              <input
+                type="password"
+                placeholder="Paste Discogs Personal Access Token..."
+                value={discogsTokenDraft}
+                onChange={(e) => setDiscogsTokenDraft(e.target.value)}
+              />
+            </div>
+            <footer className="modal-footer">
+              {getDiscogsToken() && (
+                <button
+                  type="button"
+                  className="btn btn--danger-ghost"
+                  onClick={() => {
+                    saveDiscogsToken('');
+                    setDiscogsTokenDraft('');
+                    setDiscogsModalOpen(false);
+                    showToast('Discogs disconnected');
+                  }}
+                >
+                  Disconnect
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => {
+                  saveDiscogsToken(discogsTokenDraft);
+                  setDiscogsModalOpen(false);
+                  showToast(discogsTokenDraft.trim() ? 'Discogs connected' : 'Token cleared');
+                }}
+              >
+                Save
+              </button>
+            </footer>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div className="toast" role="status" aria-live="polite">

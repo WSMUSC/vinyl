@@ -1572,6 +1572,121 @@ button {
   min-width: 0;
 }
 
+/* Discogs Pressing Picker & Token Dialog */
+.discogs-panel {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.discogs-token-setup p {
+  margin: 0 0 8px;
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.discogs-token-setup a,
+.token-help-link {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.discogs-token-row {
+  display: flex;
+  gap: 8px;
+}
+
+.discogs-token-row input {
+  flex: 1;
+}
+
+.discogs-photos-label {
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+  margin-bottom: 8px;
+}
+
+.discogs-photos-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.discogs-photo-btn {
+  width: 68px;
+  height: 68px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  overflow: hidden;
+  background: var(--bg);
+  flex-shrink: 0;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.discogs-photo-btn:hover {
+  transform: scale(1.06);
+  border-color: var(--ink-secondary);
+}
+
+.discogs-photo-btn.is-active {
+  border-color: var(--accent-warm);
+  box-shadow: 0 0 0 2px rgba(217, 155, 82, 0.35);
+}
+
+.discogs-photo-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.token-dialog {
+  width: min(420px, 100%);
+  background: #161618;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+
+.token-dialog-body {
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.token-dialog-body p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+  line-height: 1.5;
+}
+
+.token-dialog-body input {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.86rem;
+  outline: none;
+}
+
+.token-help-link {
+  font-size: 0.8rem;
+}
+
 .discogs-lookup-link {
   display: inline-flex;
   align-items: center;
