@@ -42,14 +42,15 @@ export function parseStreamEmbed(rawUrl) {
     const match = url.pathname.match(/^\/([a-z]{2}\/(?:album|playlist|song)\/.+)/i);
     if (match) {
       const trackParam = url.searchParams.get('i');
-      const querySuffix = trackParam ? `?i=${encodeURIComponent(trackParam)}` : '';
-      const embedPath = `/${match[1]}${querySuffix}`;
+      const embedParams = new URLSearchParams({ theme: 'dark' });
+      if (trackParam) embedParams.set('i', trackParam);
+      const externalSuffix = trackParam ? `?i=${encodeURIComponent(trackParam)}` : '';
       const isSingleTrack = Boolean(trackParam) || url.pathname.includes('/song/');
       return {
         provider: 'Apple Music',
         type: isSingleTrack ? 'track' : 'album',
-        embedUrl: `https://embed.music.apple.com${embedPath}`,
-        externalUrl: `https://music.apple.com${embedPath}`,
+        embedUrl: `https://embed.music.apple.com/${match[1]}?${embedParams.toString()}`,
+        externalUrl: `https://music.apple.com/${match[1]}${externalSuffix}`,
         height: isSingleTrack ? 175 : 380,
       };
     }

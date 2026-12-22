@@ -202,7 +202,7 @@ export default function RecordDrawer({
                   href={streamEmbed.externalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="stream-ext-link"
+                  className="stream-ext-pill"
                 >
                   Open in {streamEmbed.provider}
                   <ExternalLink size={12} />

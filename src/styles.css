@@ -69,7 +69,8 @@ button {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(20, 16, 13, 0.84);
+  padding-top: env(safe-area-inset-top, 0px);
+  background: rgba(20, 16, 13, 0.88);
   backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -1021,7 +1022,7 @@ button {
 }
 
 .drawer-header {
-  padding: 16px 20px;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 20px 16px;
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
@@ -1270,18 +1271,24 @@ button {
   margin: 0;
 }
 
-.stream-ext-link {
+.stream-ext-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 0.76rem;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--amber-soft);
+  border: 1px solid rgba(217, 138, 60, 0.42);
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--amber-bright);
   text-decoration: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
-.stream-ext-link:hover {
-  text-decoration: underline;
+.stream-ext-pill:hover {
+  background: rgba(217, 138, 60, 0.25);
+  border-color: var(--amber);
 }
 
 .stream-embed-frame {
