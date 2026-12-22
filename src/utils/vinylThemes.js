@@ -1,4 +1,13 @@
 export const VINYL_COLORS = {
+  auto: {
+    name: 'Auto (Cover Match)',
+    short: 'Auto',
+    disc: '#1a1816',
+    groove: 'rgba(255, 255, 255, 0.13)',
+    sheen: 'rgba(255, 255, 255, 0.3)',
+    swatch: 'conic-gradient(from 30deg, #e07a5f, #3d85a8, #d9a05b, #8b6bb5, #e07a5f)',
+    effect: 'auto',
+  },
   black: {
     name: 'Classic Black',
     short: 'Black',

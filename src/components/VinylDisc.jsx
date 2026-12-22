@@ -6,26 +6,30 @@ export default function VinylDisc({
   size = 'md',
   className = '',
 }) {
-  const colorMeta = VINYL_COLORS[record.vinylColor] || VINYL_COLORS.black;
+  const colorMeta = VINYL_COLORS[record.vinylColor] || VINYL_COLORS.auto;
   const palette =
     Array.isArray(record.palette) && record.palette.length === 3
       ? record.palette
       : pickDeterministicPalette(`${record.artist}-${record.title}`);
-  const labelAccent = palette[1];
-  const labelInk = palette[2];
+  const [deepColor, primaryColor, accentColor] = palette;
   const effect = colorMeta.effect || 'solid';
   const hasCustomVinylPhoto = Boolean(record.vinylImageUrl);
   const isPictureDisc = !hasCustomVinylPhoto && effect === 'picture' && Boolean(record.coverUrl);
+  const isAutoMatch = !hasCustomVinylPhoto && effect === 'auto';
+
+  const discBackground = isAutoMatch
+    ? `conic-gradient(from 25deg, ${deepColor}, ${primaryColor}, ${deepColor}, ${accentColor}, ${primaryColor}, ${deepColor})`
+    : colorMeta.disc;
 
   return (
     <div
       className={`vinyl-disc vinyl-disc--${size} vinyl-effect--${effect} ${spinning ? 'is-spinning' : ''} ${className}`}
       style={{
-        '--disc-color': colorMeta.disc,
+        '--disc-color': discBackground,
         '--disc-groove': colorMeta.groove,
         '--disc-sheen': colorMeta.sheen,
-        '--label-accent': labelAccent,
-        '--label-ink': labelInk,
+        '--label-accent': primaryColor,
+        '--label-ink': accentColor,
       }}
       aria-hidden="true"
     >
@@ -43,7 +47,7 @@ export default function VinylDisc({
           )}
           {effect === 'splatter' && <div className="vinyl-splatter-layer" />}
           {effect === 'glitter' && <div className="vinyl-glitter-layer" />}
-          {effect === 'marble' && <div className="vinyl-marble-layer" />}
+          {(effect === 'marble' || isAutoMatch) && <div className="vinyl-marble-layer" />}
           <div className="vinyl-grooves" />
           <div className="vinyl-sheen" />
           <div className="vinyl-label">

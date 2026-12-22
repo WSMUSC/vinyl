@@ -28,6 +28,7 @@ import {
   fetchAlbumDetails,
   searchAppleMusicAlbums,
 } from '../utils/appleMusicSearch';
+import { extractCoverColors } from '../utils/extractCoverColors';
 
 function createEmptyRecord(defaultStatus = 'owned') {
   return {
@@ -38,7 +39,7 @@ function createEmptyRecord(defaultStatus = 'owned') {
     label: '',
     catalogNumber: '',
     format: 'LP · 33⅓ RPM',
-    vinylColor: 'black',
+    vinylColor: 'auto',
     condition: 'NM',
     sleeveCondition: 'NM',
     rating: 4,
@@ -106,6 +107,19 @@ export default function RecordModal({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOpen || !form.coverUrl) return undefined;
+    let cancelled = false;
+    extractCoverColors(form.coverUrl, `${form.artist}-${form.title}`).then((palette) => {
+      if (!cancelled) {
+        setForm((prev) => ({ ...prev, palette }));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, form.coverUrl]);
 
   if (!isOpen) return null;
 
@@ -246,7 +260,10 @@ export default function RecordModal({
       streamUrl: form.streamUrl.trim(),
       notes: form.notes.trim(),
       addedAt: initialRecord?.addedAt || new Date().toISOString().slice(0, 10),
-      palette: initialRecord?.palette || pickDeterministicPalette(seed),
+      palette:
+        Array.isArray(form.palette) && form.palette.length === 3
+          ? form.palette
+          : pickDeterministicPalette(seed),
       artStyle: form.artStyle || pickDeterministicArtStyle(seed),
       tracks: cleanTracks,
     };
