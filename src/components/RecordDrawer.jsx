@@ -694,6 +694,12 @@ export default function RecordDrawer({
 
           {/* Pressing Details Grid */}
           <dl className="specs-grid">
+            {record.edition && (
+              <div className="spec-item spec-item--wide">
+                <dt>Edition / Pressing</dt>
+                <dd>{record.edition}</dd>
+              </div>
+            )}
             <div className="spec-item">
               <dt>Label</dt>
               <dd>{record.label || '—'}</dd>

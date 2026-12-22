@@ -64,6 +64,7 @@ export function parseImportedCollection(text) {
     year: Number(item.year) || new Date().getFullYear(),
     genre: String(item.genre || 'Other'),
     label: String(item.label || ''),
+    edition: String(item.edition || ''),
     catalogNumber: String(item.catalogNumber || ''),
     format: String(item.format || 'LP · 33⅓ RPM'),
     vinylColor: item.vinylColor || 'black',

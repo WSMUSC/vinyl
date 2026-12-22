@@ -1356,6 +1356,10 @@ button {
   padding: 10px 12px;
 }
 
+.spec-item--wide {
+  grid-column: 1 / -1;
+}
+
 .spec-item dt {
   font-size: 0.66rem;
   text-transform: uppercase;
@@ -1907,6 +1911,33 @@ button {
 .discogs-count-note {
   font-size: 0.72rem;
   color: var(--ink-muted);
+}
+
+.details-toggle-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.8rem;
+  font-weight: 500;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.details-toggle-btn:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+}
+
+.more-details-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 4px;
 }
 
 .modal-top-grid {
