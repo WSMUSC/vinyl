@@ -142,6 +142,11 @@ export default function RecordModal({
         tracks: details.tracks && details.tracks.length > 0 ? details.tracks : prev.tracks,
       }));
       setAmResults([]);
+      if (album.source === 'deezer' && !album.streamUrl) {
+        setAmError(
+          'Cover & tracklist filled! To show the embedded Apple Music player, paste the album link from Apple Music (Share → Copy) in Streaming Link below.',
+        );
+      }
     } catch (err) {
       setAmError(err.message || 'Filled album details, but could not load tracklist.');
     } finally {

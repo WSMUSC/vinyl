@@ -69,16 +69,16 @@ function fetchJsonp(url, callbackParam = 'callback') {
 }
 
 async function fetchItunesJson(url) {
-  const res = await fetch(url, {
-    method: 'GET',
-    mode: 'cors',
-    credentials: 'omit',
-    referrerPolicy: 'no-referrer',
-    cache: 'no-store',
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const text = await res.text();
-  return JSON.parse(text);
+  try {
+    // Keep this a simple CORS GET (no custom headers / no-store) so iOS Safari
+    // does not trigger a preflight OPTIONS request.
+    const res = await fetch(url, { mode: 'cors', credentials: 'omit' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const text = await res.text();
+    return JSON.parse(text);
+  } catch {
+    return await fetchJsonp(url, 'callback');
+  }
 }
 
 function extractAppleMusicAlbumId(input) {
