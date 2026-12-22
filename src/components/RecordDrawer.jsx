@@ -11,6 +11,8 @@ import {
   Pause,
   Play,
   Plus,
+  SkipBack,
+  SkipForward,
   Star,
   Trash2,
   X,
@@ -29,6 +31,13 @@ function parseDurationSec(durStr) {
     return Math.max(30, parts[0] * 60 + parts[1]);
   }
   return 210;
+}
+
+function formatClock(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, '0')}`;
 }
 
 export default function RecordDrawer({
@@ -635,25 +644,77 @@ export default function RecordDrawer({
               <p className="fs-live-lyric">{activeLyricLine}</p>
             )}
 
-            <div className="fs-meta">
-              <p className="fs-artist">{record.artist}</p>
-              <h2 className="fs-title">{record.title}</h2>
+            <div className="fs-track-info">
+              {activeTrack ? (
+                <>
+                  <div className="fs-track-kicker">
+                    <span className="mono">{activeTrack.number || `Side ${activeSide}`}</span>
+                    {activeTrack.duration && (
+                      <>
+                        <span>·</span>
+                        <span className="mono">
+                          {formatClock(elapsed)} / {activeTrack.duration}
+                        </span>
+                      </>
+                    )}
+                    <span>·</span>
+                    <span>
+                      Track {selectedTrackIndex + 1} of {tracks.length}
+                    </span>
+                  </div>
+                  <h2 className="fs-title">{activeTrack.title}</h2>
+                  <p className="fs-artist">
+                    {record.artist} · {record.title}
+                    {record.year ? ` (${record.year})` : ''}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h2 className="fs-title">{record.title}</h2>
+                  <p className="fs-artist">
+                    {record.artist}
+                    {record.year ? ` · ${record.year}` : ''}
+                  </p>
+                </>
+              )}
             </div>
 
             {tracks.length > 0 && (
-              <select
-                aria-label="Select track"
-                className="fs-track-select"
-                value={selectedTrackIndex}
-                onChange={(e) => handleSelectTrackIndex(Number(e.target.value))}
-              >
-                {tracks.map((t, i) => (
-                  <option key={i} value={i}>
-                    {t.number ? `${t.number} · ` : `${i + 1}. `}
-                    {t.title}
-                  </option>
-                ))}
-              </select>
+              <div className="fs-track-nav">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={selectedTrackIndex <= 0}
+                  onClick={() => handleSelectTrackIndex(Math.max(0, selectedTrackIndex - 1))}
+                  aria-label="Previous track"
+                >
+                  <SkipBack size={15} />
+                </button>
+                <select
+                  aria-label="Select track"
+                  className="fs-track-select"
+                  value={selectedTrackIndex}
+                  onChange={(e) => handleSelectTrackIndex(Number(e.target.value))}
+                >
+                  {tracks.map((t, i) => (
+                    <option key={i} value={i}>
+                      {t.number ? `${t.number} · ` : `${i + 1}. `}
+                      {t.title}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={selectedTrackIndex >= tracks.length - 1}
+                  onClick={() =>
+                    handleSelectTrackIndex(Math.min(tracks.length - 1, selectedTrackIndex + 1))
+                  }
+                  aria-label="Next track"
+                >
+                  <SkipForward size={15} />
+                </button>
+              </div>
             )}
 
             <div className="fs-actions">
