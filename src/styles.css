@@ -1441,7 +1441,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  max-height: 220px;
+  max-height: 280px;
   overflow-y: auto;
 }
 

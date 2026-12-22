@@ -62,7 +62,7 @@ export async function searchDiscogsVinyl(query, token) {
 
   const url = `https://api.discogs.com/database/search?q=${encodeURIComponent(
     q,
-  )}&type=release&format=vinyl&per_page=8&token=${encodeURIComponent(tok)}`;
+  )}&type=release&format=vinyl&per_page=25&token=${encodeURIComponent(tok)}`;
 
   const res = await fetch(url, { mode: 'cors', credentials: 'omit' });
   if (res.status === 401) {

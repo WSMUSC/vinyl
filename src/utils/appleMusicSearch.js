@@ -90,7 +90,7 @@ async function searchViaItunes(q) {
   const albumId = extractAppleMusicAlbumId(q);
   const url = albumId
     ? `https://itunes.apple.com/lookup?id=${encodeURIComponent(albumId)}&entity=album`
-    : `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=album&limit=6`;
+    : `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=album&limit=15`;
 
   const data = await fetchItunesJson(url);
   const results = Array.isArray(data?.results) ? data.results : [];
@@ -112,7 +112,7 @@ async function searchViaItunes(q) {
 }
 
 async function searchViaDeezer(q) {
-  const url = `https://api.deezer.com/search/album?q=${encodeURIComponent(q)}&limit=6&output=jsonp`;
+  const url = `https://api.deezer.com/search/album?q=${encodeURIComponent(q)}&limit=15&output=jsonp`;
   const data = await fetchJsonp(url, 'callback');
   const results = Array.isArray(data?.data) ? data.data : [];
 

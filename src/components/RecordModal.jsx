@@ -87,6 +87,7 @@ export default function RecordModal({
 
   // Discogs real pressing lookup state
   const [discogsOpen, setDiscogsOpen] = useState(false);
+  const [discogsQuery, setDiscogsQuery] = useState('');
   const [discogsToken, setDiscogsTokenState] = useState(() => getDiscogsToken());
   const [discogsTokenInput, setDiscogsTokenInput] = useState(() => getDiscogsToken());
   const [discogsResults, setDiscogsResults] = useState([]);
@@ -107,6 +108,7 @@ export default function RecordModal({
     setDiscogsTokenState(savedTok);
     setDiscogsTokenInput(savedTok);
     setDiscogsOpen(false);
+    setDiscogsQuery('');
     setDiscogsResults([]);
     setDiscogsPhotos([]);
     setDiscogsError('');
@@ -232,12 +234,13 @@ export default function RecordModal({
     }
   };
 
-  const runDiscogsSearch = async (tokenToUse = discogsToken) => {
-    const q = `${form.artist} ${form.title}`.trim();
+  const runDiscogsSearch = async (tokenToUse = discogsToken, customQuery = null) => {
+    const q = (customQuery !== null ? customQuery : `${form.artist} ${form.title}`).trim();
     if (!q) {
       setDiscogsError('Enter an album title or artist first.');
       return;
     }
+    setDiscogsQuery(q);
     if (!tokenToUse) {
       setDiscogsOpen(true);
       return;
@@ -250,7 +253,7 @@ export default function RecordModal({
       const items = await searchDiscogsVinyl(q, tokenToUse);
       setDiscogsResults(items);
       if (items.length === 0) {
-        setDiscogsError('No vinyl pressings found on Discogs for that title.');
+        setDiscogsError('No vinyl pressings found on Discogs for that query.');
       }
     } catch (err) {
       setDiscogsError(err.message || 'Could not search Discogs.');
@@ -759,6 +762,33 @@ export default function RecordModal({
                         </div>
                       ) : (
                         <>
+                          <div className="discogs-token-row">
+                            <input
+                              type="text"
+                              placeholder="Refine pressing (e.g. orange, Japan, 180g)..."
+                              value={discogsQuery}
+                              onChange={(e) => setDiscogsQuery(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  runDiscogsSearch(discogsToken, discogsQuery);
+                                }
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn--secondary btn--sm"
+                              onClick={() => runDiscogsSearch(discogsToken, discogsQuery)}
+                              disabled={discogsSearching || !discogsQuery.trim()}
+                            >
+                              {discogsSearching ? (
+                                <Loader2 size={13} className="spin-slow" />
+                              ) : (
+                                'Search'
+                              )}
+                            </button>
+                          </div>
+
                           {discogsError && <p className="form-error">{discogsError}</p>}
 
                           {discogsResults.length > 0 && (
