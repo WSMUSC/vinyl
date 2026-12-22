@@ -60,6 +60,7 @@ export default function RecordDrawer({
   const audioRef = useRef(null);
   const previewCacheRef = useRef({});
   const isSpinningRef = useRef(isSpinning);
+  const isSwitchingTrackRef = useRef(false);
   isSpinningRef.current = isSpinning;
 
   const tracks = useMemo(() => record?.tracks || [], [record?.tracks]);
@@ -96,6 +97,7 @@ export default function RecordDrawer({
       if (!url || !isSpinningRef.current) return;
 
       try {
+        isSwitchingTrackRef.current = true;
         if (audio.src !== url) {
           audio.src = url;
           audio.load();
@@ -107,7 +109,9 @@ export default function RecordDrawer({
         }
         await audio.play();
       } catch {
-        // Browser may require a direct user gesture on first autoSpin; visual spin continues
+        // Browser may require a direct user gesture on first autoSpin
+      } finally {
+        isSwitchingTrackRef.current = false;
       }
     },
     [record],
@@ -159,6 +163,33 @@ export default function RecordDrawer({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [record, onClose, isFullScreen, stopAudio]);
+
+  // Sync Lock Screen / AirPods / Mac media keys with the turntable needle
+  useEffect(() => {
+    if (!record || typeof navigator === 'undefined' || !('mediaSession' in navigator)) {
+      return undefined;
+    }
+    try {
+      navigator.mediaSession.metadata = new window.MediaMetadata({
+        title: activeTrack?.title || record.title,
+        artist: record.artist,
+        album: record.title,
+        artwork: record.coverUrl ? [{ src: record.coverUrl }] : [],
+      });
+      navigator.mediaSession.setActionHandler('play', () => {
+        setIsSpinning(true);
+        isSpinningRef.current = true;
+        playTrackAudio(activeTrack, elapsed);
+      });
+      navigator.mediaSession.setActionHandler('pause', () => {
+        setIsSpinning(false);
+        stopAudio();
+      });
+    } catch {
+      // Ignore on unsupported browsers
+    }
+    return undefined;
+  }, [record, activeTrack, playTrackAudio, stopAudio]);
 
   // Calculate exact needle angle across the active side's grooves (21.5deg outer -> 36.5deg inner)
   const { activeSide, needleAngle } = useMemo(() => {
@@ -249,10 +280,18 @@ export default function RecordDrawer({
 
   return (
     <div className="drawer-backdrop" onClick={handleCloseDrawer} role="presentation">
-      {/* Hidden native turntable audio element synced to needle & lyrics */}
+      {/* Hidden native turntable audio element bidirectionally synced to needle */}
       <audio
         ref={audioRef}
         playsInline
+        onPlay={() => {
+          setIsSpinning(true);
+        }}
+        onPause={(e) => {
+          if (!isSwitchingTrackRef.current && !e.currentTarget.ended) {
+            setIsSpinning(false);
+          }
+        }}
         onTimeUpdate={(e) => setElapsed(e.currentTarget.currentTime)}
         onEnded={handleAudioEnded}
       />
