@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import SleeveArtwork from './SleeveArtwork';
 import VinylDisc from './VinylDisc';
+import LyricsPanel from './LyricsPanel';
 import { VINYL_COLORS } from '../utils/vinylThemes';
 import { buildSearchLinks, parseStreamEmbed } from '../utils/streamEmbed';
 
@@ -30,11 +31,13 @@ export default function RecordDrawer({
 }) {
   const [isSpinning, setIsSpinning] = useState(autoSpin);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [lyricsTrackIndex, setLyricsTrackIndex] = useState(0);
   const scrollRef = useRef(null);
 
   useEffect(() => {
     setIsSpinning(autoSpin);
     setConfirmDelete(false);
+    setLyricsTrackIndex(0);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, [record?.id, autoSpin]);
 
@@ -221,8 +224,15 @@ export default function RecordDrawer({
             </section>
           )}
 
-          {/* Tracklist */}
-          {sides.length > 0 && (
+          {/* Synced Lyrics (shown right below the Music player) */}
+          <LyricsPanel
+            record={record}
+            selectedTrackIndex={lyricsTrackIndex}
+            onSelectTrackIndex={setLyricsTrackIndex}
+          />
+
+          {/* Tracklist (only shown when there is no embedded Music frame to avoid duplication) */}
+          {!streamEmbed && sides.length > 0 && (
             <section className="drawer-section">
               <h3 className="drawer-section-title">Tracklist</h3>
               <div className="tracklist-sides">
