@@ -23,8 +23,8 @@ import { VINYL_COLORS } from '../utils/vinylThemes';
 import { buildSearchLinks, parseStreamEmbed } from '../utils/streamEmbed';
 import { lookupTrackPreviewUrl } from '../utils/appleMusicSearch';
 
-const CROSSFADE_SEC = 4.2;
-const IOS_OVERLAP_SEC = 2.2;
+const FADE_SEC = 1.0;
+const TRIGGER_BEFORE_END_SEC = 1.3;
 const SILENT_WAV =
   'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
@@ -106,21 +106,68 @@ export default function RecordDrawer({
     crossfadingRef.current = false;
   }, []);
 
-  const stopAllDecks = useCallback(() => {
-    cancelFade();
-    isSwitchingTrackRef.current = true;
-    [deckARef.current, deckBRef.current].forEach((d) => {
-      if (d) {
-        d.pause();
+  const stopAllDecks = useCallback(
+    (fadeOut = false) => {
+      cancelFade();
+      const activeDeck = getDeck(activeDeckRef.current);
+      const otherDeck = getDeck(activeDeckRef.current === 'A' ? 'B' : 'A');
+
+      if (otherDeck) {
+        isSwitchingTrackRef.current = true;
+        otherDeck.pause();
         try {
-          d.volume = 1;
+          otherDeck.volume = 1;
         } catch {
-          // iOS read-only volume
+          // iOS
+        }
+        isSwitchingTrackRef.current = false;
+      }
+
+      if (
+        fadeOut &&
+        activeDeck &&
+        !activeDeck.paused &&
+        activeDeck.src !== SILENT_WAV &&
+        supportsVolumeFade(activeDeck)
+      ) {
+        const startVol = activeDeck.volume;
+        const startTime = performance.now();
+        const fadeMs = FADE_SEC * 1000;
+        fadeTimerRef.current = setInterval(() => {
+          const t = Math.min(1, (performance.now() - startTime) / fadeMs);
+          try {
+            activeDeck.volume = Math.max(0, startVol * Math.cos((t * Math.PI) / 2));
+          } catch {
+            // ignore
+          }
+          if (t >= 1) {
+            cancelFade();
+            isSwitchingTrackRef.current = true;
+            activeDeck.pause();
+            try {
+              activeDeck.volume = 1;
+            } catch {
+              // ignore
+            }
+            isSwitchingTrackRef.current = false;
+          }
+        }, 30);
+        return;
+      }
+
+      isSwitchingTrackRef.current = true;
+      if (activeDeck) {
+        activeDeck.pause();
+        try {
+          activeDeck.volume = 1;
+        } catch {
+          // iOS
         }
       }
-    });
-    isSwitchingTrackRef.current = false;
-  }, [cancelFade]);
+      isSwitchingTrackRef.current = false;
+    },
+    [cancelFade, getDeck],
+  );
 
   const resolvePreviewUrl = useCallback(
     async (track) => {
@@ -200,16 +247,34 @@ export default function RecordDrawer({
 
       if (!currentDeck || !nextDeck) return;
 
-      // Resume same deck if paused mid-song
+      // Resume same deck if paused mid-song (with smooth 1s fade-in)
       if (resumeCurrent && currentDeck.src && currentDeck.src !== SILENT_WAV && !currentDeck.ended) {
-        try {
-          currentDeck.volume = 1;
-        } catch {
-          // iOS
-        }
+        const canFadeIn = supportsVolumeFade(currentDeck);
+        if (canFadeIn) currentDeck.volume = 0;
         try {
           await currentDeck.play();
           prefetchNextTrack(idx);
+          if (canFadeIn) {
+            cancelFade();
+            const startTime = performance.now();
+            const fadeMs = FADE_SEC * 1000;
+            fadeTimerRef.current = setInterval(() => {
+              const t = Math.min(1, (performance.now() - startTime) / fadeMs);
+              try {
+                currentDeck.volume = Math.min(1, Math.sin((t * Math.PI) / 2));
+              } catch {
+                // ignore
+              }
+              if (t >= 1) {
+                cancelFade();
+                try {
+                  currentDeck.volume = 1;
+                } catch {
+                  // ignore
+                }
+              }
+            }, 30);
+          }
           return;
         } catch {
           // Fall through to reload
@@ -235,11 +300,8 @@ export default function RecordDrawer({
 
       if (!url || !isSpinningRef.current) return;
 
-      const canFade =
-        crossfadeSec > 0 &&
-        supportsVolumeFade(nextDeck) &&
-        !currentDeck.paused &&
-        currentDeck.src !== SILENT_WAV;
+      const hasOutgoing = !currentDeck.paused && currentDeck.src !== SILENT_WAV;
+      const canVolumeFade = supportsVolumeFade(nextDeck);
 
       cancelFade();
       isSwitchingTrackRef.current = true;
@@ -250,7 +312,7 @@ export default function RecordDrawer({
           nextDeck.load();
         }
         nextDeck.currentTime = 0;
-        if (canFade) {
+        if (canVolumeFade) {
           nextDeck.volume = 0;
         } else {
           try {
@@ -266,18 +328,20 @@ export default function RecordDrawer({
         setSelectedTrackIndex(idx);
         setElapsed(0);
 
-        if (canFade) {
-          crossfadingRef.current = true;
-          const fadeMs = Math.min(crossfadeSec, 3.8) * 1000;
+        if (canVolumeFade) {
+          crossfadingRef.current = hasOutgoing;
+          const fadeMs = (crossfadeSec > 0 ? crossfadeSec : FADE_SEC) * 1000;
           const startTime = performance.now();
+          const outStartVol = hasOutgoing ? currentDeck.volume : 0;
 
           fadeTimerRef.current = setInterval(() => {
             const t = Math.min(1, (performance.now() - startTime) / fadeMs);
-            // Equal-power crossfade curve (smooth constant loudness)
             const fadeOut = Math.cos((t * Math.PI) / 2);
             const fadeIn = Math.sin((t * Math.PI) / 2);
             try {
-              currentDeck.volume = Math.max(0, Math.min(1, fadeOut));
+              if (hasOutgoing) {
+                currentDeck.volume = Math.max(0, Math.min(1, outStartVol * fadeOut));
+              }
               nextDeck.volume = Math.max(0, Math.min(1, fadeIn));
             } catch {
               // ignore
@@ -285,7 +349,7 @@ export default function RecordDrawer({
             if (t >= 1) {
               cancelFade();
               isSwitchingTrackRef.current = true;
-              currentDeck.pause();
+              if (hasOutgoing) currentDeck.pause();
               try {
                 currentDeck.volume = 1;
                 nextDeck.volume = 1;
@@ -295,9 +359,9 @@ export default function RecordDrawer({
               isSwitchingTrackRef.current = false;
               prefetchNextTrack(idx);
             }
-          }, 40);
-        } else if (crossfadeSec > 0 && !currentDeck.paused && currentDeck.src !== SILENT_WAV) {
-          // On iOS (hardware volume), let outgoing fade-out overlap naturally with incoming fade-in
+          }, 30);
+        } else if (hasOutgoing) {
+          // On iOS (hardware volume), overlap for 1 second then stop outgoing deck cleanly
           crossfadingRef.current = true;
           fadeTimerRef.current = setTimeout(() => {
             cancelFade();
@@ -305,7 +369,7 @@ export default function RecordDrawer({
             currentDeck.pause();
             isSwitchingTrackRef.current = false;
             prefetchNextTrack(idx);
-          }, IOS_OVERLAP_SEC * 1000);
+          }, FADE_SEC * 1000);
         } else {
           currentDeck.pause();
           prefetchNextTrack(idx);
@@ -319,12 +383,12 @@ export default function RecordDrawer({
     [record, tracks, getDeck, resolvePreviewUrl, prefetchNextTrack, cancelFade],
   );
 
-  // Trigger continuous crossfade into the next track (looping medley across the album)
+  // Trigger continuous 1-second crossfade into the next track
   const triggerNextCrossfade = useCallback(() => {
     if (!isSpinningRef.current || crossfadingRef.current || tracks.length === 0) return;
     const nextIdx = (selectedTrackIndexRef.current + 1) % tracks.length;
     crossfadingRef.current = true;
-    playTrackIndex(nextIdx, { crossfadeSec: CROSSFADE_SEC });
+    playTrackIndex(nextIdx, { crossfadeSec: FADE_SEC });
   }, [tracks.length, playTrackIndex]);
 
   // Reset state when switching records
@@ -355,13 +419,10 @@ export default function RecordDrawer({
           tracks.length > 1 &&
           !crossfadingRef.current &&
           Number.isFinite(activeDeck.duration) &&
-          activeDeck.duration > 6
+          activeDeck.duration > 4
         ) {
-          const triggerWindow = supportsVolumeFade(activeDeck)
-            ? CROSSFADE_SEC
-            : IOS_OVERLAP_SEC;
           const remaining = activeDeck.duration - activeDeck.currentTime;
-          if (remaining <= triggerWindow) {
+          if (remaining <= TRIGGER_BEFORE_END_SEC) {
             triggerNextCrossfade();
           }
         }
@@ -476,11 +537,11 @@ export default function RecordDrawer({
     onClose();
   };
 
-  // Drop needle = spin + play audio simultaneously; Lift needle = stop both simultaneously
+  // Drop needle = spin + 1s fade-in play; Lift needle = 1s fade-out stop
   const handleToggleSpin = () => {
     if (isSpinning) {
       setIsSpinning(false);
-      stopAllDecks();
+      stopAllDecks(true);
     } else {
       unlockBothDecks();
       setIsSpinning(true);
@@ -488,19 +549,19 @@ export default function RecordDrawer({
       if (record.status !== 'wantlist') {
         onLogSpin(record.id);
       }
-      playTrackIndex(selectedTrackIndex, { resumeCurrent: true });
+      playTrackIndex(selectedTrackIndex, { resumeCurrent: true, crossfadeSec: FADE_SEC });
     }
   };
 
-  // Manual track switch (prev / next / dropdown) smoothly crossfades if already playing
+  // Manual track switch (prev / next / dropdown) smoothly crossfades 1s if already playing
   const handleSelectTrackIndex = (nextIdx) => {
     unlockBothDecks();
     setSelectedTrackIndex(nextIdx);
     setElapsed(0);
     if (isSpinning) {
-      playTrackIndex(nextIdx, { crossfadeSec: 0.45 });
+      playTrackIndex(nextIdx, { crossfadeSec: FADE_SEC });
     } else {
-      stopAllDecks();
+      stopAllDecks(false);
     }
   };
 
@@ -727,13 +788,13 @@ export default function RecordDrawer({
                             onClick={() => {
                               if (isTrackPlaying) {
                                 setIsSpinning(false);
-                                stopAllDecks();
+                                stopAllDecks(true);
                               } else {
                                 unlockBothDecks();
                                 setIsSpinning(true);
                                 isSpinningRef.current = true;
                                 playTrackIndex(globalIdx, {
-                                  crossfadeSec: isSpinning ? 0.45 : 0,
+                                  crossfadeSec: FADE_SEC,
                                 });
                               }
                             }}
