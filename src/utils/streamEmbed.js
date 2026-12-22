@@ -1,3 +1,23 @@
+export function isIOSDevice() {
+  if (typeof navigator === 'undefined') return false;
+  return (
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
+}
+
+/**
+ * On iPhone/iPad (especially Home Screen PWAs), opening music:// launches
+ * the native Apple Music app directly instead of a broken in-app webview.
+ */
+export function toAppleMusicHref(httpsUrl) {
+  if (!httpsUrl) return '';
+  if (isIOSDevice()) {
+    return httpsUrl.replace(/^https?:\/\//i, 'music://');
+  }
+  return httpsUrl;
+}
+
 /**
  * Parses a Spotify, Apple Music, or YouTube URL into an iframe embed descriptor.
  * Returns null if the URL is empty or not a recognized streaming link.
@@ -37,20 +57,27 @@ export function parseStreamEmbed(rawUrl) {
     }
   }
 
-  // Apple Music: music.apple.com/<region>/(album|playlist|song)/...
-  if (host === 'music.apple.com' || host === 'embed.music.apple.com') {
-    const match = url.pathname.match(/^\/([a-z]{2}\/(?:album|playlist|song)\/.+)/i);
+  // Apple Music: (embed.|geo.)music.apple.com/(<region>/)?(album|playlist|song)/...
+  if (
+    host === 'music.apple.com' ||
+    host === 'embed.music.apple.com' ||
+    host === 'geo.music.apple.com' ||
+    host === 'itunes.apple.com'
+  ) {
+    const match = url.pathname.match(/^\/(?:([a-z]{2})\/)?((?:album|playlist|song)\/.+)/i);
     if (match) {
+      const region = (match[1] || 'us').toLowerCase();
+      const restPath = match[2];
       const trackParam = url.searchParams.get('i');
       const embedParams = new URLSearchParams({ theme: 'dark' });
       if (trackParam) embedParams.set('i', trackParam);
       const externalSuffix = trackParam ? `?i=${encodeURIComponent(trackParam)}` : '';
-      const isSingleTrack = Boolean(trackParam) || url.pathname.includes('/song/');
+      const isSingleTrack = Boolean(trackParam) || restPath.startsWith('song/');
       return {
         provider: 'Apple Music',
         type: isSingleTrack ? 'track' : 'album',
-        embedUrl: `https://embed.music.apple.com/${match[1]}?${embedParams.toString()}`,
-        externalUrl: `https://music.apple.com/${match[1]}${externalSuffix}`,
+        embedUrl: `https://embed.music.apple.com/${region}/${restPath}?${embedParams.toString()}`,
+        externalUrl: `https://music.apple.com/${region}/${restPath}${externalSuffix}`,
         height: isSingleTrack ? 175 : 380,
       };
     }
@@ -105,7 +132,7 @@ export function buildSearchLinks(artist = '', title = '') {
   const query = encodeURIComponent(`${artist} ${title}`.trim());
   return {
     spotify: `https://open.spotify.com/search/${query}`,
-    appleMusic: `https://music.apple.com/search?term=${query}`,
+    appleMusic: `https://music.apple.com/us/search?term=${query}`,
     youtube: `https://www.youtube.com/results?search_query=${query}+full+album`,
   };
 }
