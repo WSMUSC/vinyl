@@ -47,6 +47,7 @@ function createEmptyRecord(defaultStatus = 'owned') {
     playCount: 0,
     lastPlayed: '',
     coverUrl: '',
+    vinylImageUrl: '',
     streamUrl: '',
     artStyle: 'bluenote',
     palette: ['#16273d', '#3c6e9c', '#e8d8be'],
@@ -178,6 +179,18 @@ export default function RecordModal({
     }
   };
 
+  const handleVinylPhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError('');
+    try {
+      const dataUrl = await compressImageFile(file);
+      updateField('vinylImageUrl', dataUrl);
+    } catch (err) {
+      setUploadError(err.message || 'Could not process that vinyl photo.');
+    }
+  };
+
   const updateTrack = (index, key, value) => {
     setForm((prev) => {
       const next = prev.tracks.map((t, i) => (i === index ? { ...t, [key]: value } : t));
@@ -229,6 +242,7 @@ export default function RecordModal({
       genre: form.genre.trim() || 'Other',
       label: form.label.trim(),
       catalogNumber: form.catalogNumber.trim(),
+      vinylImageUrl: form.vinylImageUrl.trim(),
       streamUrl: form.streamUrl.trim(),
       notes: form.notes.trim(),
       addedAt: initialRecord?.addedAt || new Date().toISOString().slice(0, 10),
@@ -586,28 +600,77 @@ export default function RecordModal({
 
                 <div className="field-group">
                   <div className="vinyl-color-head">
-                    <label>Vinyl Pressing</label>
+                    <label>Physical Vinyl Appearance</label>
                     {(form.title.trim() || form.artist.trim()) && (
-                      <a
-                        href={`https://www.discogs.com/search/?q=${encodeURIComponent(
-                          `${form.artist} ${form.title}`.trim(),
-                        )}&format_exact=Vinyl&type=release`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="discogs-lookup-link"
-                      >
-                        Look up real pressings on Discogs
-                        <ExternalLink size={11} />
-                      </a>
+                      <div className="vinyl-lookup-links">
+                        <a
+                          href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(
+                            `${form.artist} ${form.title} vinyl record`,
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="discogs-lookup-link"
+                        >
+                          Photos
+                          <ExternalLink size={11} />
+                        </a>
+                        <a
+                          href={`https://www.discogs.com/search/?q=${encodeURIComponent(
+                            `${form.artist} ${form.title}`.trim(),
+                          )}&format_exact=Vinyl&type=release`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="discogs-lookup-link"
+                        >
+                          Discogs
+                          <ExternalLink size={11} />
+                        </a>
+                      </div>
                     )}
                   </div>
+
+                  {/* Custom Physical Vinyl Photo (Camera / Photo Library / URL) */}
+                  <div className="vinyl-photo-row">
+                    <label className="btn btn--secondary btn--sm vinyl-photo-upload">
+                      <ImagePlus size={14} />
+                      <span>{form.vinylImageUrl ? 'Change Vinyl Photo' : 'Upload Vinyl Photo'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleVinylPhotoUpload}
+                        hidden
+                      />
+                    </label>
+                    <input
+                      type="url"
+                      placeholder="Or paste real vinyl image URL..."
+                      value={form.vinylImageUrl.startsWith('data:') ? '' : form.vinylImageUrl}
+                      onChange={(e) => updateField('vinylImageUrl', e.target.value)}
+                      className="vinyl-photo-url"
+                    />
+                    {form.vinylImageUrl && (
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        onClick={() => updateField('vinylImageUrl', '')}
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+
                   <div className="color-swatches">
                     {Object.entries(VINYL_COLORS).map(([key, info]) => (
                       <button
                         key={key}
                         type="button"
-                        className={`swatch-btn ${form.vinylColor === key ? 'is-active' : ''}`}
-                        onClick={() => updateField('vinylColor', key)}
+                        className={`swatch-btn ${
+                          !form.vinylImageUrl && form.vinylColor === key ? 'is-active' : ''
+                        }`}
+                        onClick={() => {
+                          updateField('vinylImageUrl', '');
+                          updateField('vinylColor', key);
+                        }}
                         title={info.name}
                       >
                         <span className="swatch-circle" style={{ background: info.swatch }} />

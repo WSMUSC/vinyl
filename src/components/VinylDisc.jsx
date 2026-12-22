@@ -14,7 +14,8 @@ export default function VinylDisc({
   const labelAccent = palette[1];
   const labelInk = palette[2];
   const effect = colorMeta.effect || 'solid';
-  const isPictureDisc = effect === 'picture' && Boolean(record.coverUrl);
+  const hasCustomVinylPhoto = Boolean(record.vinylImageUrl);
+  const isPictureDisc = !hasCustomVinylPhoto && effect === 'picture' && Boolean(record.coverUrl);
 
   return (
     <div
@@ -28,21 +29,32 @@ export default function VinylDisc({
       }}
       aria-hidden="true"
     >
-      {isPictureDisc && (
-        <img src={record.coverUrl} alt="" className="vinyl-picture-img" />
+      {hasCustomVinylPhoto ? (
+        <>
+          <img src={record.vinylImageUrl} alt="" className="vinyl-custom-photo" />
+          <div className="vinyl-grooves vinyl-grooves--subtle" />
+          <div className="vinyl-sheen" />
+          <span className="vinyl-photo-spindle" />
+        </>
+      ) : (
+        <>
+          {isPictureDisc && (
+            <img src={record.coverUrl} alt="" className="vinyl-picture-img" />
+          )}
+          {effect === 'splatter' && <div className="vinyl-splatter-layer" />}
+          {effect === 'glitter' && <div className="vinyl-glitter-layer" />}
+          {effect === 'marble' && <div className="vinyl-marble-layer" />}
+          <div className="vinyl-grooves" />
+          <div className="vinyl-sheen" />
+          <div className="vinyl-label">
+            {record.coverUrl && !isPictureDisc && (
+              <img src={record.coverUrl} alt="" className="vinyl-label-art" />
+            )}
+            <span className="vinyl-label-ring" />
+            <span className="vinyl-label-spindle" />
+          </div>
+        </>
       )}
-      {effect === 'splatter' && <div className="vinyl-splatter-layer" />}
-      {effect === 'glitter' && <div className="vinyl-glitter-layer" />}
-      {effect === 'marble' && <div className="vinyl-marble-layer" />}
-      <div className="vinyl-grooves" />
-      <div className="vinyl-sheen" />
-      <div className="vinyl-label">
-        {record.coverUrl && !isPictureDisc && (
-          <img src={record.coverUrl} alt="" className="vinyl-label-art" />
-        )}
-        <span className="vinyl-label-ring" />
-        <span className="vinyl-label-spindle" />
-      </div>
     </div>
   );
 }

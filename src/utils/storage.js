@@ -76,6 +76,7 @@ export function parseImportedCollection(text) {
     lastPlayed: item.lastPlayed || '',
     addedAt: item.addedAt || new Date().toISOString().slice(0, 10),
     coverUrl: item.coverUrl || '',
+    vinylImageUrl: item.vinylImageUrl || '',
     streamUrl: item.streamUrl || '',
     artStyle: item.artStyle || 'bluenote',
     palette: Array.isArray(item.palette) && item.palette.length === 3
