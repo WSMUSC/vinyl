@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Disc3,
@@ -31,10 +31,12 @@ export default function RecordDrawer({
 }) {
   const [isSpinning, setIsSpinning] = useState(autoSpin);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const scrollRef = useRef(null);
 
   useEffect(() => {
     setIsSpinning(autoSpin);
     setConfirmDelete(false);
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, [record?.id, autoSpin]);
 
   useEffect(() => {
@@ -112,7 +114,7 @@ export default function RecordDrawer({
           </div>
         </header>
 
-        <div className="drawer-scroll">
+        <div className="drawer-scroll" ref={scrollRef}>
           {/* Interactive Turntable Platter */}
           <div className="turntable-stage">
             <div className="turntable-plinth">
@@ -230,28 +232,24 @@ export default function RecordDrawer({
               </div>
             ) : (
               <div className="stream-empty-box">
-                <p>Paste a Spotify, Apple Music, or YouTube link to play this album here.</p>
                 <div className="stream-empty-actions">
+                  <a
+                    href={searchLinks.appleMusic}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn--secondary btn--sm"
+                  >
+                    <ExternalLink size={13} />
+                    Open in Apple Music
+                  </a>
                   <button
                     type="button"
-                    className="btn btn--secondary btn--sm"
+                    className="btn btn--ghost btn--sm"
                     onClick={() => onEdit(record)}
                   >
                     <Link2 size={13} />
-                    Add Streaming Link
+                    Paste Link
                   </button>
-                  <div className="stream-quick-find">
-                    <span>Find on:</span>
-                    <a href={searchLinks.spotify} target="_blank" rel="noopener noreferrer">
-                      Spotify
-                    </a>
-                    <a href={searchLinks.appleMusic} target="_blank" rel="noopener noreferrer">
-                      Apple Music
-                    </a>
-                    <a href={searchLinks.youtube} target="_blank" rel="noopener noreferrer">
-                      YouTube
-                    </a>
-                  </div>
                 </div>
               </div>
             )}

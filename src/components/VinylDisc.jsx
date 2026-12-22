@@ -30,8 +30,6 @@ export default function VinylDisc({
       <div className="vinyl-sheen" />
       <div className="vinyl-label">
         <span className="vinyl-label-ring" />
-        <span className="vinyl-label-brand">{record.label || 'WAX'}</span>
-        <span className="vinyl-label-title">{record.title}</span>
         <span className="vinyl-label-spindle" />
       </div>
     </div>
