@@ -121,17 +121,24 @@ export default function RecordModal({
   const handleSelectAppleMusicAlbum = async (album) => {
     setAmFillingId(album.collectionId);
     setAmError('');
+    // Fill immediate fields right away while tracks load
+    setForm((prev) => ({
+      ...prev,
+      title: album.title || prev.title,
+      artist: album.artist || prev.artist,
+      year: album.year || prev.year,
+      genre: album.genre || prev.genre,
+      label: album.label || prev.label,
+      coverUrl: album.coverUrl || prev.coverUrl,
+      streamUrl: album.streamUrl || prev.streamUrl,
+    }));
     try {
       const details = await fetchAlbumDetails(album);
       setForm((prev) => ({
         ...prev,
-        title: album.title || prev.title,
-        artist: album.artist || prev.artist,
-        year: details.year || album.year || prev.year,
-        genre: details.genre || album.genre || prev.genre,
-        label: details.label || album.label || prev.label,
-        coverUrl: album.coverUrl || prev.coverUrl,
-        streamUrl: album.streamUrl || prev.streamUrl,
+        year: details.year || prev.year,
+        genre: details.genre || prev.genre,
+        label: details.label || prev.label,
         tracks: details.tracks && details.tracks.length > 0 ? details.tracks : prev.tracks,
       }));
       setAmResults([]);
@@ -635,8 +642,16 @@ export default function RecordModal({
             <button type="button" className="btn btn--ghost" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="btn btn--primary">
-              {initialRecord ? 'Save Changes' : 'Add to Collection'}
+            <button
+              type="submit"
+              className="btn btn--primary"
+              disabled={amFillingId !== null}
+            >
+              {amFillingId !== null
+                ? 'Loading tracks...'
+                : initialRecord
+                  ? 'Save Changes'
+                  : 'Add to Collection'}
             </button>
           </footer>
         </form>

@@ -5,7 +5,6 @@ import {
   Edit3,
   ExternalLink,
   Heart,
-  Link2,
   Music2,
   Pause,
   Play,
@@ -173,7 +172,7 @@ export default function RecordDrawer({
             </div>
           </div>
 
-          {/* Title & Rating */}
+          {/* Title, Rating & Quick Apple Music Link */}
           <div className="drawer-title-block">
             <p className="drawer-artist">{record.artist}</p>
             <h2 className="drawer-title">{record.title}</h2>
@@ -190,29 +189,22 @@ export default function RecordDrawer({
               </div>
               <span className="genre-chip">{record.genre}</span>
               <span className="mono-chip">{record.year}</span>
+              <a
+                href={streamEmbed ? streamEmbed.externalUrl : searchLinks.appleMusic}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="stream-ext-pill"
+              >
+                <Music2 size={12} />
+                {streamEmbed ? `Open in ${streamEmbed.provider}` : 'Apple Music'}
+                <ExternalLink size={11} />
+              </a>
             </div>
           </div>
 
-          {/* Embedded Music Player (Spotify / Apple Music / YouTube) */}
-          <section className="drawer-section">
-            <div className="stream-section-head">
-              <h3 className="drawer-section-title">
-                <Music2 size={13} className="inline-icon" /> Stream Album
-              </h3>
-              {streamEmbed && (
-                <a
-                  href={streamEmbed.externalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="stream-ext-pill"
-                >
-                  Open in {streamEmbed.provider}
-                  <ExternalLink size={12} />
-                </a>
-              )}
-            </div>
-
-            {streamEmbed ? (
+          {/* Embedded Music Player (only shown when a streaming link is attached) */}
+          {streamEmbed && (
+            <section className="drawer-section">
               <div className="stream-embed-frame">
                 <iframe
                   key={streamEmbed.embedUrl}
@@ -230,30 +222,31 @@ export default function RecordDrawer({
                   }
                 />
               </div>
-            ) : (
-              <div className="stream-empty-box">
-                <div className="stream-empty-actions">
-                  <a
-                    href={searchLinks.appleMusic}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn--secondary btn--sm"
-                  >
-                    <ExternalLink size={13} />
-                    Open in Apple Music
-                  </a>
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--sm"
-                    onClick={() => onEdit(record)}
-                  >
-                    <Link2 size={13} />
-                    Paste Link
-                  </button>
-                </div>
+            </section>
+          )}
+
+          {/* Tracklist */}
+          {sides.length > 0 && (
+            <section className="drawer-section">
+              <h3 className="drawer-section-title">Tracklist</h3>
+              <div className="tracklist-sides">
+                {sides.map((side) => (
+                  <div key={side} className="tracklist-side">
+                    <div className="side-heading">Side {side}</div>
+                    <ol className="track-list">
+                      {groupedTracks[side].map((track, i) => (
+                        <li key={`${side}-${i}`} className="track-item">
+                          <span className="track-num">{track.number || `${side}${i + 1}`}</span>
+                          <span className="track-title">{track.title}</span>
+                          <span className="track-dur">{track.duration || ''}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                ))}
               </div>
-            )}
-          </section>
+            </section>
+          )}
 
           {/* Pressing Details Grid */}
           <dl className="specs-grid">
@@ -296,29 +289,6 @@ export default function RecordDrawer({
             <section className="drawer-section">
               <h3 className="drawer-section-title">Pressing &amp; Liner Notes</h3>
               <p className="liner-notes">{record.notes}</p>
-            </section>
-          )}
-
-          {/* Tracklist */}
-          {sides.length > 0 && (
-            <section className="drawer-section">
-              <h3 className="drawer-section-title">Tracklist</h3>
-              <div className="tracklist-sides">
-                {sides.map((side) => (
-                  <div key={side} className="tracklist-side">
-                    <div className="side-heading">Side {side}</div>
-                    <ol className="track-list">
-                      {groupedTracks[side].map((track, i) => (
-                        <li key={`${side}-${i}`} className="track-item">
-                          <span className="track-num">{track.number || `${side}${i + 1}`}</span>
-                          <span className="track-title">{track.title}</span>
-                          <span className="track-dur">{track.duration || ''}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                ))}
-              </div>
             </section>
           )}
 
