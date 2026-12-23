@@ -2761,10 +2761,21 @@ button {
     padding-right: 4px;
   }
 
-  /* Native full-screen sheet feel on iOS portrait */
+  /* Native full-screen sheet feel on iOS portrait (for RecordModal only) */
   .modal-backdrop {
     padding: 0;
     align-items: stretch;
+  }
+
+  .modal-backdrop.sleeve-viewer-backdrop,
+  .modal-backdrop.scanner-backdrop {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding:
+      calc(24px + env(safe-area-inset-top, 0px))
+      16px
+      calc(24px + env(safe-area-inset-bottom, 0px));
   }
 
   .record-modal {
