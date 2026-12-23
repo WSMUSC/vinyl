@@ -877,12 +877,15 @@ button {
 .vinyl-disc--lg {
   animation: vinylSpin 2.6s linear infinite;
   animation-play-state: paused;
+  will-change: transform;
 }
 
-.vinyl-disc--lg.is-spinning,
-.vinyl-disc.is-spinning {
-  animation: vinylSpin 2.6s linear infinite;
+.vinyl-disc--lg.is-spinning {
   animation-play-state: running;
+}
+
+.vinyl-disc:not(.vinyl-disc--lg).is-spinning {
+  animation: vinylSpin 2.6s linear infinite;
 }
 
 @keyframes vinylSpin {
@@ -1232,7 +1235,16 @@ button {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-height: 40px;
+}
+
+.fs-actions .btn {
+  white-space: nowrap;
+}
+
+.fs-actions .btn:first-child {
+  min-width: 176px;
 }
 
 .fs-actions a {
@@ -2672,5 +2684,9 @@ button {
   .fs-actions .btn {
     padding: 7px 13px;
     font-size: 0.78rem;
+  }
+
+  .fs-actions .btn:first-child {
+    min-width: 154px;
   }
 }
