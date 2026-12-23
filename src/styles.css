@@ -1122,7 +1122,7 @@ button {
 .fs-tonearm {
   position: absolute;
   top: calc(50% - var(--fs-platter) * 0.44);
-  left: calc(50% + var(--fs-platter) * 0.53);
+  left: calc(50% + var(--fs-platter) * 0.49);
   width: calc(var(--fs-platter) * 0.12);
   height: calc(var(--fs-platter) * 0.72);
   transform-origin: calc(var(--fs-platter) * 0.06) calc(var(--fs-platter) * 0.06);
@@ -1208,8 +1208,13 @@ button {
 .fs-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(1.25rem, 3.6vw, 1.75rem);
-  line-height: 1.15;
+  font-size: clamp(1.2rem, 3.6vw, 1.7rem);
+  line-height: 1.18;
+  min-height: 2.36em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .fs-track-nav {
@@ -1242,19 +1247,19 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: nowrap;
-  min-height: 38px;
+  height: 38px;
 }
 
 .fs-actions .btn {
-  padding: 8px 13px;
-  font-size: 0.8rem;
+  padding: 8px 15px;
+  font-size: 0.82rem;
   white-space: nowrap;
 }
 
 .fs-actions .btn:first-child {
-  min-width: 152px;
+  min-width: 138px;
 }
 
 .fs-actions a {

@@ -1122,7 +1122,7 @@ export default function RecordDrawer({
                   onClick={handleToggleSpin}
                 >
                   {isSpinning ? <Pause size={15} /> : <Play size={15} />}
-                  {isSpinning ? 'Lift Needle' : 'Drop Needle & Play'}
+                  {isSpinning ? 'Lift Needle' : 'Drop Needle'}
                 </button>
                 <a
                   href={openHref}
@@ -1131,7 +1131,7 @@ export default function RecordDrawer({
                   className="btn btn--ghost"
                 >
                   <Music2 size={15} />
-                  {streamEmbed ? `Open in ${streamEmbed.provider}` : 'Apple Music'}
+                  {streamEmbed ? streamEmbed.provider : 'Apple Music'}
                 </a>
               </div>
             </footer>
