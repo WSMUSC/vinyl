@@ -719,8 +719,9 @@ export default function RecordDrawer({
         </header>
 
         <div className="drawer-scroll" ref={scrollRef}>
-          {/* Interactive Turntable Platter */}
-          <div className="turntable-stage">
+          <div className="drawer-layout">
+            {/* Interactive Turntable Platter */}
+            <div className="turntable-stage">
             <div className="turntable-plinth">
               <div className="turntable-sleeve-mini">
                 <SleeveArtwork record={record} showLabelText={false} />
@@ -801,8 +802,10 @@ export default function RecordDrawer({
             </div>
           </div>
 
-          {/* Title, Rating & Quick Apple Music Link */}
-          <div className="drawer-title-block">
+          {/* Right column in landscape: Title, Tracklist, Specs, Notes */}
+          <div className="drawer-details-col">
+            {/* Title, Rating & Quick Apple Music Link */}
+            <div className="drawer-title-block">
             <p className="drawer-artist">{record.artist}</p>
             <h2 className="drawer-title">{record.title}</h2>
             <div className="drawer-rating-row">
@@ -933,41 +936,43 @@ export default function RecordDrawer({
             </section>
           )}
 
-          {/* Danger Zone */}
-          <div className="drawer-footer-danger">
-            {!confirmDelete ? (
-              <button
-                type="button"
-                className="btn btn--danger-ghost"
-                onClick={() => setConfirmDelete(true)}
-              >
-                <Trash2 size={14} />
-                Remove from {record.status === 'wantlist' ? 'Wantlist' : 'Collection'}
-              </button>
-            ) : (
-              <div className="confirm-delete-bar">
-                <span>Remove this record permanently?</span>
-                <div className="confirm-delete-btns">
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--sm"
-                    onClick={() => setConfirmDelete(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--danger btn--sm"
-                    onClick={() => {
-                      stopAllDecks();
-                      onDelete(record.id);
-                    }}
-                  >
-                    Remove
-                  </button>
+            {/* Danger Zone */}
+            <div className="drawer-footer-danger">
+              {!confirmDelete ? (
+                <button
+                  type="button"
+                  className="btn btn--danger-ghost"
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  <Trash2 size={14} />
+                  Remove from {record.status === 'wantlist' ? 'Wantlist' : 'Collection'}
+                </button>
+              ) : (
+                <div className="confirm-delete-bar">
+                  <span>Remove this record permanently?</span>
+                  <div className="confirm-delete-btns">
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => setConfirmDelete(false)}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--danger btn--sm"
+                      onClick={() => {
+                        stopAllDecks();
+                        onDelete(record.id);
+                      }}
+                    >
+                      Remove
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
+          </div>
           </div>
         </div>
       </aside>
