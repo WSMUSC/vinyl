@@ -480,17 +480,23 @@ export default function RecordDrawer({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [record, onClose, isFullScreen, stopAllDecks]);
 
-  // Sync Lock Screen / AirPods / Mac media keys with turntable needle & tracks
+  // Sync Lock Screen / CarPlay Now Playing / AirPods / steering wheel controls
   useEffect(() => {
     if (!record || typeof navigator === 'undefined' || !('mediaSession' in navigator)) {
       return undefined;
     }
     try {
+      navigator.mediaSession.playbackState = isSpinning ? 'playing' : 'paused';
       navigator.mediaSession.metadata = new window.MediaMetadata({
         title: activeTrack?.title || record.title,
         artist: record.artist,
         album: record.title,
-        artwork: record.coverUrl ? [{ src: record.coverUrl }] : [],
+        artwork: record.coverUrl
+          ? [
+              { src: record.coverUrl, sizes: '256x256', type: 'image/jpeg' },
+              { src: record.coverUrl, sizes: '512x512', type: 'image/jpeg' },
+            ]
+          : [],
       });
       navigator.mediaSession.setActionHandler('play', () => {
         setIsSpinning(true);
@@ -499,27 +505,31 @@ export default function RecordDrawer({
       });
       navigator.mediaSession.setActionHandler('pause', () => {
         setIsSpinning(false);
-        stopAllDecks();
+        stopAllDecks(false);
+      });
+      navigator.mediaSession.setActionHandler('stop', () => {
+        setIsSpinning(false);
+        stopAllDecks(false);
       });
       if (tracks.length > 1) {
         navigator.mediaSession.setActionHandler('nexttrack', () => {
           const nextIdx = (selectedTrackIndexRef.current + 1) % tracks.length;
           setIsSpinning(true);
           isSpinningRef.current = true;
-          playTrackIndex(nextIdx, { crossfadeSec: 0.45 });
+          playTrackIndex(nextIdx, { crossfadeSec: document.hidden ? 0 : SKIP_FADE_SEC });
         });
         navigator.mediaSession.setActionHandler('previoustrack', () => {
           const prevIdx = (selectedTrackIndexRef.current - 1 + tracks.length) % tracks.length;
           setIsSpinning(true);
           isSpinningRef.current = true;
-          playTrackIndex(prevIdx, { crossfadeSec: 0.45 });
+          playTrackIndex(prevIdx, { crossfadeSec: document.hidden ? 0 : SKIP_FADE_SEC });
         });
       }
     } catch {
       // Ignore on unsupported browsers
     }
     return undefined;
-  }, [record, activeTrack, tracks.length, playTrackIndex, stopAllDecks]);
+  }, [record, activeTrack, isSpinning, tracks.length, playTrackIndex, stopAllDecks]);
 
   // Calculate exact needle angle across the active side's grooves (21.5deg outer -> 36.5deg inner)
   const { activeSide, needleAngle } = useMemo(() => {
@@ -596,16 +606,40 @@ export default function RecordDrawer({
     }
   };
 
-  // Fallback if a deck finishes without having crossfaded yet (e.g. very short clip)
-  const handleDeckEnded = (deckName) => {
+  // When a deck finishes: if screen is locked/backgrounded, reuse the SAME audio element
+  // so iOS keeps playing seamlessly in background; otherwise crossfade via dual decks.
+  const handleDeckEnded = async (deckName) => {
     if (deckName !== activeDeckRef.current) return;
     if (!isSpinningRef.current || crossfadingRef.current) return;
-    if (tracks.length > 1) {
-      triggerNextCrossfade();
-    } else {
+    if (tracks.length <= 1) {
       setIsSpinning(false);
       setElapsed(0);
+      return;
     }
+
+    if (document.hidden) {
+      const nextIdx = (selectedTrackIndexRef.current + 1) % tracks.length;
+      const activeDeck = getDeck(deckName);
+      if (!activeDeck) return;
+      try {
+        const nextUrl = await resolvePreviewUrl(tracks[nextIdx], false);
+        if (!nextUrl || !isSpinningRef.current) return;
+        isSwitchingTrackRef.current = true;
+        activeDeck.src = nextUrl;
+        activeDeck.currentTime = 0;
+        await activeDeck.play();
+        setSelectedTrackIndex(nextIdx);
+        setElapsed(0);
+        prefetchNextTrack(nextIdx);
+      } catch {
+        setIsSpinning(false);
+      } finally {
+        isSwitchingTrackRef.current = false;
+      }
+      return;
+    }
+
+    triggerNextCrossfade();
   };
 
   const handleDeckPlay = (deckName) => {
@@ -975,126 +1009,128 @@ export default function RecordDrawer({
             </button>
           </header>
 
-          <div className="fs-turntable-stage">
-            <button
-              type="button"
-              className="fs-platter"
-              onClick={handleToggleSpin}
-              aria-label={isSpinning ? 'Lift needle and pause' : 'Drop needle and play'}
-              title={isSpinning ? 'Tap to lift needle & pause' : 'Tap to drop needle & play'}
-            >
-              <VinylDisc record={record} spinning={isSpinning} size="lg" />
-            </button>
-
-            <div
-              className={`fs-tonearm ${isSpinning ? 'is-playing' : ''}`}
-              style={{ '--needle-angle': `${needleAngle.toFixed(2)}deg` }}
-              aria-hidden="true"
-            >
-              <div className="fs-tonearm-base" />
-              <div className="fs-tonearm-rod" />
-              <div className="fs-tonearm-headshell" />
-            </div>
-          </div>
-
-          <footer className="fs-footer">
-            <div className="fs-track-info">
-              {activeTrack ? (
-                <>
-                  <div className="fs-track-kicker">
-                    <span className="mono">{activeTrack.number || `Side ${activeSide}`}</span>
-                    {activeTrack.duration && (
-                      <>
-                        <span>·</span>
-                        <span className="mono">
-                          {formatClock(elapsed)} / {activeTrack.duration}
-                        </span>
-                      </>
-                    )}
-                    <span>·</span>
-                    <span>
-                      Track {selectedTrackIndex + 1} of {tracks.length}
-                    </span>
-                  </div>
-                  <h2 className="fs-title">{activeTrack.title}</h2>
-                  <p className="fs-artist">
-                    {record.artist} · {record.title}
-                    {record.year ? ` (${record.year})` : ''}
-                  </p>
-                </>
-              ) : (
-                <>
-                  <h2 className="fs-title">{record.title}</h2>
-                  <p className="fs-artist">
-                    {record.artist}
-                    {record.year ? ` · ${record.year}` : ''}
-                  </p>
-                </>
-              )}
-            </div>
-
-            {tracks.length > 0 && (
-              <div className="fs-track-nav">
-                <button
-                  type="button"
-                  className="icon-btn"
-                  disabled={tracks.length <= 1}
-                  onClick={() =>
-                    handleSelectTrackIndex(
-                      (selectedTrackIndex - 1 + tracks.length) % tracks.length,
-                    )
-                  }
-                  aria-label="Previous track"
-                >
-                  <SkipBack size={15} />
-                </button>
-                <select
-                  aria-label="Select track"
-                  className="fs-track-select"
-                  value={selectedTrackIndex}
-                  onChange={(e) => handleSelectTrackIndex(Number(e.target.value))}
-                >
-                  {tracks.map((t, i) => (
-                    <option key={i} value={i}>
-                      {t.number ? `${t.number} · ` : `${i + 1}. `}
-                      {t.title}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  disabled={tracks.length <= 1}
-                  onClick={() =>
-                    handleSelectTrackIndex((selectedTrackIndex + 1) % tracks.length)
-                  }
-                  aria-label="Next track"
-                >
-                  <SkipForward size={15} />
-                </button>
-              </div>
-            )}
-
-            <div className="fs-actions">
+          <div className="fs-body">
+            <div className="fs-turntable-stage">
               <button
                 type="button"
-                className={`btn ${isSpinning ? 'btn--secondary' : 'btn--primary'}`}
+                className="fs-platter"
                 onClick={handleToggleSpin}
+                aria-label={isSpinning ? 'Lift needle and pause' : 'Drop needle and play'}
+                title={isSpinning ? 'Tap to lift needle & pause' : 'Tap to drop needle & play'}
               >
-                {isSpinning ? <Pause size={15} /> : <Play size={15} />}
-                {isSpinning ? 'Lift Needle' : 'Drop Needle & Play'}
+                <VinylDisc record={record} spinning={isSpinning} size="lg" />
               </button>
-              <a
-                href={openHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn--ghost"
+
+              <div
+                className={`fs-tonearm ${isSpinning ? 'is-playing' : ''}`}
+                style={{ '--needle-angle': `${needleAngle.toFixed(2)}deg` }}
+                aria-hidden="true"
               >
-                <Music2 size={15} />
-                {streamEmbed ? `Open in ${streamEmbed.provider}` : 'Apple Music'}
-              </a>
+                <div className="fs-tonearm-base" />
+                <div className="fs-tonearm-rod" />
+                <div className="fs-tonearm-headshell" />
+              </div>
             </div>
-          </footer>
+
+            <footer className="fs-footer">
+              <div className="fs-track-info">
+                {activeTrack ? (
+                  <>
+                    <div className="fs-track-kicker">
+                      <span className="mono">{activeTrack.number || `Side ${activeSide}`}</span>
+                      {activeTrack.duration && (
+                        <>
+                          <span>·</span>
+                          <span className="mono">
+                            {formatClock(elapsed)} / {activeTrack.duration}
+                          </span>
+                        </>
+                      )}
+                      <span>·</span>
+                      <span>
+                        Track {selectedTrackIndex + 1} of {tracks.length}
+                      </span>
+                    </div>
+                    <h2 className="fs-title">{activeTrack.title}</h2>
+                    <p className="fs-artist">
+                      {record.artist} · {record.title}
+                      {record.year ? ` (${record.year})` : ''}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h2 className="fs-title">{record.title}</h2>
+                    <p className="fs-artist">
+                      {record.artist}
+                      {record.year ? ` · ${record.year}` : ''}
+                    </p>
+                  </>
+                )}
+              </div>
+
+              {tracks.length > 0 && (
+                <div className="fs-track-nav">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    disabled={tracks.length <= 1}
+                    onClick={() =>
+                      handleSelectTrackIndex(
+                        (selectedTrackIndex - 1 + tracks.length) % tracks.length,
+                      )
+                    }
+                    aria-label="Previous track"
+                  >
+                    <SkipBack size={15} />
+                  </button>
+                  <select
+                    aria-label="Select track"
+                    className="fs-track-select"
+                    value={selectedTrackIndex}
+                    onChange={(e) => handleSelectTrackIndex(Number(e.target.value))}
+                  >
+                    {tracks.map((t, i) => (
+                      <option key={i} value={i}>
+                        {t.number ? `${t.number} · ` : `${i + 1}. `}
+                        {t.title}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    disabled={tracks.length <= 1}
+                    onClick={() =>
+                      handleSelectTrackIndex((selectedTrackIndex + 1) % tracks.length)
+                    }
+                    aria-label="Next track"
+                  >
+                    <SkipForward size={15} />
+                  </button>
+                </div>
+              )}
+
+              <div className="fs-actions">
+                <button
+                  type="button"
+                  className={`btn ${isSpinning ? 'btn--secondary' : 'btn--primary'}`}
+                  onClick={handleToggleSpin}
+                >
+                  {isSpinning ? <Pause size={15} /> : <Play size={15} />}
+                  {isSpinning ? 'Lift Needle' : 'Drop Needle & Play'}
+                </button>
+                <a
+                  href={openHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn--ghost"
+                >
+                  <Music2 size={15} />
+                  {streamEmbed ? `Open in ${streamEmbed.provider}` : 'Apple Music'}
+                </a>
+              </div>
+            </footer>
+          </div>
         </div>
       )}
     </div>
