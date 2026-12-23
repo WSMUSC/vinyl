@@ -6,6 +6,7 @@ import {
   Heart,
   KeyRound,
   LayoutGrid,
+  Library,
   List,
   MoreHorizontal,
   Plus,
@@ -18,6 +19,7 @@ import {
 import RecordCard from './components/RecordCard';
 import RecordDrawer from './components/RecordDrawer';
 import RecordModal from './components/RecordModal';
+import SpineShelf from './components/SpineShelf';
 import {
   exportCollectionJson,
   fetchDefaultCollection,
@@ -503,6 +505,7 @@ export default function App() {
                   className={viewMode === 'grid' ? 'is-active' : ''}
                   onClick={() => setViewMode('grid')}
                   aria-label="Grid view"
+                  title="Cover grid"
                 >
                   <LayoutGrid size={15} />
                 </button>
@@ -511,8 +514,18 @@ export default function App() {
                   className={viewMode === 'list' ? 'is-active' : ''}
                   onClick={() => setViewMode('list')}
                   aria-label="List view"
+                  title="List view"
                 >
                   <List size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={viewMode === 'spine' ? 'is-active' : ''}
+                  onClick={() => setViewMode('spine')}
+                  aria-label="Spine shelf view"
+                  title="Record spine shelf"
+                >
+                  <Library size={15} />
                 </button>
               </div>
             </div>
@@ -578,6 +591,12 @@ export default function App() {
               </button>
             )}
           </div>
+        ) : viewMode === 'spine' ? (
+          <SpineShelf
+            records={filteredRecords}
+            selectedId={selectedId}
+            onSelect={handleSelectRecord}
+          />
         ) : (
           <section
             className={viewMode === 'grid' ? 'crate-grid' : 'crate-list'}

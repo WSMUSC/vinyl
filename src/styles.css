@@ -594,6 +594,147 @@ button {
   font-family: var(--font-mono);
 }
 
+/* ==================== RECORD SPINE SHELF VIEW ==================== */
+.spine-shelf-wrap {
+  padding-top: 18px;
+}
+
+.spine-shelf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 20px 3px;
+  padding: 0 8px;
+}
+
+.vinyl-spine {
+  position: relative;
+  width: 44px;
+  height: 296px;
+  padding: 12px 0 10px;
+  border: none;
+  border-radius: 3px 3px 1px 1px;
+  background: var(--spine-bg, #222226);
+  color: var(--spine-ink, #f4f1ea);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+  box-shadow:
+    inset 3px 0 6px rgba(255, 255, 255, 0.14),
+    inset -3px 0 6px rgba(0, 0, 0, 0.45),
+    0 8px 16px rgba(0, 0, 0, 0.45);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+}
+
+.vinyl-spine--thick {
+  width: 54px;
+}
+
+.vinyl-spine:hover,
+.vinyl-spine:focus-visible {
+  transform: translateY(-16px);
+  box-shadow:
+    inset 3px 0 6px rgba(255, 255, 255, 0.18),
+    inset -3px 0 6px rgba(0, 0, 0, 0.45),
+    0 18px 28px rgba(0, 0, 0, 0.65);
+  z-index: 3;
+}
+
+.vinyl-spine.is-selected {
+  transform: translateY(-16px);
+  outline: 1.5px solid var(--accent-warm);
+  z-index: 4;
+}
+
+.spine-accent-band {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: var(--spine-accent, #d99b52);
+  opacity: 0.9;
+}
+
+.spine-top-code {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.06em;
+  opacity: 0.65;
+  max-height: 46px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spine-main-text {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+  padding: 6px 0;
+  overflow: hidden;
+}
+
+.spine-artist {
+  font-size: 0.68rem;
+  font-weight: 500;
+  opacity: 0.78;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-height: 82px;
+}
+
+.spine-sep {
+  opacity: 0.45;
+  font-size: 0.68rem;
+}
+
+.spine-title {
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-height: 120px;
+}
+
+.spine-bottom-mark {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  opacity: 0.72;
+  letter-spacing: 0.04em;
+}
+
+.shelf-ledge {
+  height: 10px;
+  margin-top: -2px;
+  border-radius: 2px 2px 5px 5px;
+  background: linear-gradient(180deg, #27272b, #17171a);
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.55);
+}
+
+@media (max-width: 720px) {
+  .vinyl-spine {
+    width: 40px;
+    height: 248px;
+  }
+
+  .vinyl-spine--thick {
+    width: 48px;
+  }
+}
+
 /* ==================== SHARED CHIPS ==================== */
 .genre-chip,
 .mono-chip {
