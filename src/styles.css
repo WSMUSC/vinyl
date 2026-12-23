@@ -878,6 +878,9 @@ button {
   animation: vinylSpin 2.6s linear infinite;
   animation-play-state: paused;
   will-change: transform;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  transform-origin: center center;
 }
 
 .vinyl-disc--lg.is-spinning {
@@ -890,10 +893,10 @@ button {
 
 @keyframes vinylSpin {
   from {
-    transform: rotate(0deg);
+    transform: translate3d(0, 0, 0) rotate(0deg);
   }
   to {
-    transform: rotate(360deg);
+    transform: translate3d(0, 0, 0) rotate(360deg);
   }
 }
 
@@ -1101,7 +1104,11 @@ button {
 .fs-platter {
   width: var(--fs-platter);
   height: var(--fs-platter);
-  padding: calc(var(--fs-platter) * 0.03);
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: radial-gradient(circle, #1c1c20, #0e0e10);
@@ -1109,6 +1116,7 @@ button {
     0 24px 70px rgba(0, 0, 0, 0.78),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .fs-tonearm {
@@ -1234,17 +1242,19 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: nowrap;
-  min-height: 40px;
+  min-height: 38px;
 }
 
 .fs-actions .btn {
+  padding: 8px 13px;
+  font-size: 0.8rem;
   white-space: nowrap;
 }
 
 .fs-actions .btn:first-child {
-  min-width: 176px;
+  min-width: 152px;
 }
 
 .fs-actions a {
