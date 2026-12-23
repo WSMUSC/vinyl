@@ -1061,13 +1061,18 @@ button {
 /* ==================== 3D SLEEVE VIEWER ==================== */
 .sleeve-viewer-backdrop {
   z-index: 95;
+  padding:
+    calc(16px + env(safe-area-inset-top, 0px))
+    calc(16px + env(safe-area-inset-right, 0px))
+    calc(16px + env(safe-area-inset-bottom, 0px))
+    calc(16px + env(safe-area-inset-left, 0px));
 }
 
 .sleeve-viewer {
-  width: min(420px, 92vw);
+  width: min(400px, 86vw, calc(100dvh - 120px));
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .sleeve-viewer-head {
