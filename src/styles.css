@@ -1092,7 +1092,7 @@ button {
   align-items: center;
   justify-content: center;
   width: 100%;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .fs-platter {
@@ -2535,9 +2535,58 @@ button {
     gap: 18px 16px;
   }
 
+  /* Compact unzoomed drawer turntable for short landscape screens */
   .record-drawer {
-    width: min(460px, 100vw);
+    width: min(480px, 100vw);
     padding-right: env(safe-area-inset-right, 0px);
+  }
+
+  .drawer-header {
+    padding: 10px 16px;
+  }
+
+  .drawer-scroll {
+    padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .turntable-plinth {
+    min-height: 178px;
+    padding: 14px 14px 18px;
+  }
+
+  .turntable-platter {
+    width: 144px;
+    height: 144px;
+    padding: 5px;
+  }
+
+  .turntable-sleeve-mini {
+    width: 48px;
+    height: 48px;
+    left: 12px;
+    bottom: 12px;
+  }
+
+  .tonearm {
+    top: 14px;
+    left: calc(50% + 78px);
+    width: 20px;
+    height: 104px;
+    transform-origin: 10px 10px;
+  }
+
+  .tonearm-base {
+    width: 20px;
+    height: 20px;
+  }
+
+  .tonearm-rod {
+    height: 72px;
+  }
+
+  .tonearm-headshell {
+    width: 11px;
+    height: 18px;
   }
 
   .record-modal {
@@ -2553,9 +2602,9 @@ button {
   /* Side-by-side Full-Screen Vinyl Player in landscape */
   .fs-player {
     padding:
-      calc(10px + env(safe-area-inset-top, 0px))
+      calc(8px + env(safe-area-inset-top, 0px))
       calc(18px + env(safe-area-inset-right, 0px))
-      calc(12px + env(safe-area-inset-bottom, 0px))
+      calc(10px + env(safe-area-inset-bottom, 0px))
       calc(18px + env(safe-area-inset-left, 0px));
   }
 
@@ -2563,13 +2612,14 @@ button {
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    gap: 28px;
+    gap: 20px;
   }
 
   .fs-turntable-stage {
-    --fs-platter: min(42vw, 72dvh, 320px);
-    flex: 0 0 50%;
+    --fs-platter: min(34vw, 64dvh, 270px);
+    flex: 0 0 54%;
     height: 100%;
+    padding-right: calc(var(--fs-platter) * 0.16);
   }
 
   .fs-footer {
@@ -2577,7 +2627,15 @@ button {
     min-width: 0;
     align-items: flex-start;
     text-align: left;
-    gap: 10px;
+    gap: 8px;
+  }
+
+  .fs-title {
+    font-size: clamp(1.05rem, 2.6vw, 1.45rem);
+  }
+
+  .fs-artist {
+    font-size: 0.78rem;
   }
 
   .fs-track-kicker {
@@ -2591,5 +2649,11 @@ button {
 
   .fs-actions {
     justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .fs-actions .btn {
+    padding: 7px 13px;
+    font-size: 0.78rem;
   }
 }
