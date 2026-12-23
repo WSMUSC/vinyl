@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Cloud,
   Disc3,
   Download,
   Heart,
@@ -25,6 +26,12 @@ import {
   saveCollection,
 } from './utils/storage';
 import { getDiscogsToken, saveDiscogsToken } from './utils/discogsSearch';
+import {
+  getSyncConfig,
+  pullCollectionFromGist,
+  pushCollectionToGist,
+  saveSyncConfig,
+} from './utils/cloudSync';
 
 const SORT_OPTIONS = [
   { value: 'added-desc', label: 'Recent' },
@@ -52,7 +59,11 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [discogsModalOpen, setDiscogsModalOpen] = useState(false);
   const [discogsTokenDraft, setDiscogsTokenDraft] = useState(() => getDiscogsToken());
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [syncTokenDraft, setSyncTokenDraft] = useState(() => getSyncConfig().token);
+  const [syncBusy, setSyncBusy] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
+  const skipNextCloudPushRef = useRef(true);
   const [autoSpinDrawer, setAutoSpinDrawer] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState(null);
@@ -71,10 +82,25 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    loadInitialCollection().then(({ records: loaded }) => {
+    loadInitialCollection().then(async ({ records: loaded }) => {
       if (!active) return;
       setRecords(loaded);
       setIsLoaded(true);
+
+      // If Cloud Sync is connected, pull latest collection automatically on launch
+      const { token } = getSyncConfig();
+      if (token) {
+        try {
+          const { records: cloudRecords } = await pullCollectionFromGist();
+          if (active && Array.isArray(cloudRecords) && cloudRecords.length > 0) {
+            skipNextCloudPushRef.current = true;
+            setRecords(cloudRecords);
+            saveCollection(cloudRecords);
+          }
+        } catch {
+          // Offline or invalid token — keep local collection quietly
+        }
+      }
     });
     return () => {
       active = false;
@@ -82,9 +108,21 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (isLoaded) {
-      saveCollection(records);
+    if (!isLoaded) return undefined;
+    saveCollection(records);
+
+    if (skipNextCloudPushRef.current) {
+      skipNextCloudPushRef.current = false;
+      return undefined;
     }
+
+    const { token } = getSyncConfig();
+    if (!token) return undefined;
+
+    const timer = setTimeout(() => {
+      pushCollectionToGist(records).catch(() => {});
+    }, 1500);
+    return () => clearTimeout(timer);
   }, [records, isLoaded]);
 
   useEffect(() => {
@@ -332,6 +370,18 @@ export default function App() {
                     role="menuitem"
                     onClick={() => {
                       setMenuOpen(false);
+                      setSyncTokenDraft(getSyncConfig().token);
+                      setSyncModalOpen(true);
+                    }}
+                  >
+                    <Cloud size={14} />
+                    <span>{getSyncConfig().token ? 'Cloud Sync (On)' : 'Cloud Sync'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
                       setDiscogsTokenDraft(getDiscogsToken());
                       setDiscogsModalOpen(true);
                     }}
@@ -571,6 +621,150 @@ export default function App() {
         }}
         onSave={handleSaveRecord}
       />
+
+      {syncModalOpen && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setSyncModalOpen(false)}
+          role="presentation"
+        >
+          <div
+            className="token-dialog"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sync-dialog-title"
+          >
+            <header className="modal-header">
+              <h2 id="sync-dialog-title">Cloud Sync (GitHub Gist)</h2>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setSyncModalOpen(false)}
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+            </header>
+            <div className="token-dialog-body">
+              <p>
+                Sync your vinyl collection automatically across Mac, iPad, and iPhone using a
+                private GitHub Gist. Paste the same token on each device.
+              </p>
+              <a
+                href="https://github.com/settings/tokens/new?scopes=gist&description=Vinyl+App+Sync"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="token-help-link"
+              >
+                Create a GitHub token (gist scope) ↗
+              </a>
+              <input
+                type="password"
+                placeholder="Paste GitHub Personal Access Token..."
+                value={syncTokenDraft}
+                onChange={(e) => setSyncTokenDraft(e.target.value)}
+              />
+              {getSyncConfig().token && (
+                <div className="sync-action-row">
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    disabled={syncBusy}
+                    onClick={async () => {
+                      setSyncBusy(true);
+                      try {
+                        const { records: cloud } = await pullCollectionFromGist();
+                        if (Array.isArray(cloud)) {
+                          skipNextCloudPushRef.current = true;
+                          setRecords(cloud);
+                          saveCollection(cloud);
+                          showToast(`Pulled ${cloud.length} records from cloud`);
+                        } else {
+                          showToast('No cloud backup found yet');
+                        }
+                      } catch (err) {
+                        showToast(err.message || 'Pull failed');
+                      } finally {
+                        setSyncBusy(false);
+                      }
+                    }}
+                  >
+                    Pull from Cloud
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    disabled={syncBusy}
+                    onClick={async () => {
+                      setSyncBusy(true);
+                      try {
+                        await pushCollectionToGist(records);
+                        showToast(`Synced ${records.length} records to cloud`);
+                      } catch (err) {
+                        showToast(err.message || 'Push failed');
+                      } finally {
+                        setSyncBusy(false);
+                      }
+                    }}
+                  >
+                    Push to Cloud
+                  </button>
+                </div>
+              )}
+            </div>
+            <footer className="modal-footer">
+              {getSyncConfig().token && (
+                <button
+                  type="button"
+                  className="btn btn--danger-ghost"
+                  onClick={() => {
+                    saveSyncConfig({ token: '', gistId: '' });
+                    setSyncTokenDraft('');
+                    setSyncModalOpen(false);
+                    showToast('Cloud Sync disconnected');
+                  }}
+                >
+                  Disconnect
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn--primary"
+                disabled={syncBusy}
+                onClick={async () => {
+                  const clean = syncTokenDraft.trim();
+                  if (!clean) {
+                    saveSyncConfig({ token: '', gistId: '' });
+                    setSyncModalOpen(false);
+                    return;
+                  }
+                  setSyncBusy(true);
+                  try {
+                    const { records: cloud } = await pullCollectionFromGist(clean, '');
+                    if (Array.isArray(cloud) && cloud.length > 0 && records.length === 0) {
+                      skipNextCloudPushRef.current = true;
+                      setRecords(cloud);
+                      saveCollection(cloud);
+                      showToast(`Connected & loaded ${cloud.length} records`);
+                    } else {
+                      await pushCollectionToGist(records, clean);
+                      showToast('Cloud Sync connected & backed up');
+                    }
+                    setSyncModalOpen(false);
+                  } catch (err) {
+                    showToast(err.message || 'Could not connect Cloud Sync');
+                  } finally {
+                    setSyncBusy(false);
+                  }
+                }}
+              >
+                {syncBusy ? 'Syncing…' : 'Save & Sync'}
+              </button>
+            </footer>
+          </div>
+        </div>
+      )}
 
       {discogsModalOpen && (
         <div

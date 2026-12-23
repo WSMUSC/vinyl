@@ -990,6 +990,316 @@ button {
   z-index: 3;
 }
 
+.turntable-sleeve-btn {
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+.turntable-sleeve-btn:hover {
+  transform: scale(1.06);
+  border-color: var(--border-strong);
+}
+
+.turntable-corner-tools {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  gap: 5px;
+  z-index: 4;
+}
+
+.turntable-mini-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: rgba(15, 15, 16, 0.65);
+  color: var(--ink-secondary);
+  display: grid;
+  place-items: center;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.turntable-mini-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--ink);
+}
+
+.turntable-mini-btn.is-on,
+.icon-btn.is-active-soft {
+  color: var(--accent-warm);
+  border-color: rgba(217, 155, 82, 0.4);
+}
+
+.turntable-platter.is-flipping,
+.fs-platter.is-flipping {
+  animation: discFlip3D 0.54s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes discFlip3D {
+  0% {
+    transform: perspective(700px) rotateY(0deg) scale(1);
+  }
+  50% {
+    transform: perspective(700px) rotateY(90deg) scale(0.92);
+  }
+  100% {
+    transform: perspective(700px) rotateY(0deg) scale(1);
+  }
+}
+
+.fs-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ==================== 3D SLEEVE VIEWER ==================== */
+.sleeve-viewer-backdrop {
+  z-index: 95;
+}
+
+.sleeve-viewer {
+  width: min(420px, 92vw);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sleeve-viewer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sleeve-viewer-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sleeve-flip-card {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: none;
+  background: transparent;
+  transform-style: preserve-3d;
+  perspective: 1200px;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+}
+
+.sleeve-flip-card.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.sleeve-flip-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65);
+  border: 1px solid var(--border-strong);
+}
+
+.sleeve-flip-back {
+  transform: rotateY(180deg);
+  background: #18181b;
+}
+
+.sleeve-back-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sleeve-back-generated {
+  height: 100%;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+  background: linear-gradient(155deg, #1d1d20, #121214);
+}
+
+.sleeve-back-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.sleeve-back-center h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+}
+
+.sleeve-back-artist {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: var(--ink-secondary);
+}
+
+.sleeve-back-edition {
+  margin: 4px 0 0;
+  font-size: 0.76rem;
+  color: var(--accent-warm);
+}
+
+.sleeve-back-tracks {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sleeve-back-track-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+  padding: 2px 0;
+}
+
+.sleeve-back-track-line span:first-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sleeve-back-foot {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
+
+/* ==================== BARCODE SCANNER ==================== */
+.scanner-backdrop {
+  z-index: 95;
+}
+
+.scanner-dialog {
+  width: min(440px, 94vw);
+  background: #161618;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+}
+
+.scanner-body {
+  padding: 16px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.scanner-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #0a0a0b;
+  border: 1px solid var(--border);
+}
+
+.scanner-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.scanner-reticle {
+  position: absolute;
+  inset: 24% 12%;
+  border: 2px solid rgba(217, 155, 82, 0.85);
+  border-radius: 10px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.36);
+  pointer-events: none;
+}
+
+.scanner-caption {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+  text-align: center;
+}
+
+.scanner-manual-row {
+  display: flex;
+  gap: 8px;
+}
+
+.scanner-manual-row input {
+  flex: 1;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.85rem;
+  outline: none;
+}
+
+/* Discogs multi-photo target pills & Sync buttons */
+.discogs-photo-target-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.discogs-target-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.target-pill {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink-secondary);
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.target-pill.is-active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #0f0f10;
+}
+
+.discogs-photo-btn.is-square {
+  border-radius: 8px;
+}
+
+.sync-action-row {
+  display: flex;
+  gap: 8px;
+}
+
+.sync-action-row .btn {
+  flex: 1;
+}
+
 .turntable-platter {
   width: 196px;
   height: 196px;

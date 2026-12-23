@@ -11,10 +11,13 @@ import {
   Pause,
   Play,
   Plus,
+  RefreshCw,
   SkipBack,
   SkipForward,
   Star,
   Trash2,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import SleeveArtwork from './SleeveArtwork';
@@ -22,6 +25,11 @@ import VinylDisc from './VinylDisc';
 import { VINYL_COLORS } from '../utils/vinylThemes';
 import { buildSearchLinks, parseStreamEmbed } from '../utils/streamEmbed';
 import { isPreviewUrlExpired, lookupTrackPreviewUrl } from '../utils/appleMusicSearch';
+import {
+  analogAudio,
+  getAnalogSoundEnabled,
+  setAnalogSoundEnabled,
+} from '../utils/analogAudio';
 
 const MEDLEY_CROSSFADE_SEC = 1.5;
 const TRIGGER_BEFORE_END_SEC = 1.8;
@@ -72,6 +80,11 @@ export default function RecordDrawer({
 }) {
   const [isSpinning, setIsSpinning] = useState(autoSpin);
   const [isFullScreen, setIsFullScreen] = useState(false);
+  const [sleeveViewerOpen, setSleeveViewerOpen] = useState(false);
+  const [sleeveFlipped, setSleeveFlipped] = useState(false);
+  const [isFlippingDisc, setIsFlippingDisc] = useState(false);
+  const [manualSide, setManualSide] = useState('A');
+  const [analogEnabled, setAnalogEnabled] = useState(() => getAnalogSoundEnabled());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [selectedTrackIndex, setSelectedTrackIndex] = useState(0);
   const [elapsed, setElapsed] = useState(0);
@@ -112,6 +125,7 @@ export default function RecordDrawer({
   const stopAllDecks = useCallback(
     (fadeOut = false) => {
       cancelFade();
+      analogAudio.stopCrackle();
       const activeDeck = getDeck(activeDeckRef.current);
       const otherDeck = getDeck(activeDeckRef.current === 'A' ? 'B' : 'A');
 
@@ -427,6 +441,9 @@ export default function RecordDrawer({
     stopAllDecks();
     setIsSpinning(autoSpin);
     setIsFullScreen(false);
+    setSleeveViewerOpen(false);
+    setSleeveFlipped(false);
+    setManualSide('A');
     setConfirmDelete(false);
     setSelectedTrackIndex(0);
     setElapsed(0);
@@ -437,6 +454,15 @@ export default function RecordDrawer({
     }
     return () => stopAllDecks();
   }, [record?.id, autoSpin]);
+
+  // Keep gentle vinyl crackle synced to spinning state & toggle
+  useEffect(() => {
+    if (isSpinning && analogEnabled) {
+      analogAudio.startCrackle();
+    } else {
+      analogAudio.stopCrackle();
+    }
+  }, [isSpinning, analogEnabled]);
 
   // Smooth elapsed tracker + automatic crossfade trigger before track end
   useEffect(() => {
@@ -468,7 +494,9 @@ export default function RecordDrawer({
     if (!record) return undefined;
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
-        if (isFullScreen) {
+        if (sleeveViewerOpen) {
+          setSleeveViewerOpen(false);
+        } else if (isFullScreen) {
           setIsFullScreen(false);
         } else {
           stopAllDecks();
@@ -478,7 +506,7 @@ export default function RecordDrawer({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [record, onClose, isFullScreen, stopAllDecks]);
+  }, [record, onClose, isFullScreen, sleeveViewerOpen, stopAllDecks]);
 
   // Sync Lock Screen / CarPlay Now Playing / AirPods / steering wheel controls
   useEffect(() => {
@@ -533,16 +561,18 @@ export default function RecordDrawer({
 
   // Calculate exact needle angle across the active side's grooves (21.5deg outer -> 36.5deg inner)
   const { activeSide, needleAngle } = useMemo(() => {
+    const currentSide =
+      tracks.length > 0 && activeTrack ? (activeTrack.side || 'A').toUpperCase() : manualSide;
+
     if (!isSpinning) {
-      return { activeSide: activeTrack?.side || 'A', needleAngle: -6 };
+      return { activeSide: currentSide, needleAngle: -6 };
     }
     if (tracks.length === 0 || !activeTrack) {
       const progress = Math.min(1, elapsed / 1200);
-      return { activeSide: 'A', needleAngle: 21.5 + progress * 15 };
+      return { activeSide: manualSide, needleAngle: 21.5 + progress * 15 };
     }
 
-    const side = (activeTrack.side || 'A').toUpperCase();
-    const sideTracks = tracks.filter((t) => (t.side || 'A').toUpperCase() === side);
+    const sideTracks = tracks.filter((t) => (t.side || 'A').toUpperCase() === currentSide);
     const durations = sideTracks.map((t) => parseDurationSec(t.duration));
     const totalSideSec = durations.reduce((a, b) => a + b, 0) || 1200;
     const indexInSide = Math.max(0, sideTracks.indexOf(activeTrack));
@@ -552,10 +582,10 @@ export default function RecordDrawer({
     const progress = Math.min(1, Math.max(0, currentPosSec / totalSideSec));
 
     return {
-      activeSide: side,
+      activeSide: currentSide,
       needleAngle: 21.5 + progress * 15,
     };
-  }, [isSpinning, tracks, activeTrack, elapsed]);
+  }, [isSpinning, tracks, activeTrack, elapsed, manualSide]);
 
   if (!record) return null;
 
@@ -578,19 +608,44 @@ export default function RecordDrawer({
     onClose();
   };
 
-  // Drop needle = spin + 0.3s soft fade-in; Lift needle = 0.15s crisp anti-click stop
+  // Drop needle = spin + needle-drop thump + 0.3s soft fade-in; Lift needle = 0.15s crisp stop
   const handleToggleSpin = () => {
     if (isSpinning) {
       setIsSpinning(false);
       stopAllDecks(true);
     } else {
       unlockBothDecks();
+      if (analogEnabled) {
+        analogAudio.playNeedleDrop();
+      }
       setIsSpinning(true);
       isSpinningRef.current = true;
       if (record.status !== 'wantlist') {
         onLogSpin(record.id);
       }
       playTrackIndex(selectedTrackIndex, { resumeCurrent: true, crossfadeSec: DROP_FADE_SEC });
+    }
+  };
+
+  const handleToggleAnalogSound = () => {
+    const next = !analogEnabled;
+    setAnalogEnabled(next);
+    setAnalogSoundEnabled(next);
+  };
+
+  // Flip vinyl Side A <-> Side B with a tactile 3D disc flip animation
+  const handleFlipRecord = () => {
+    setIsFlippingDisc(true);
+    setTimeout(() => setIsFlippingDisc(false), 560);
+
+    const targetSide = activeSide === 'A' ? 'B' : 'A';
+    setManualSide(targetSide);
+
+    const firstIdxOnSide = tracks.findIndex(
+      (t) => (t.side || 'A').toUpperCase() === targetSide,
+    );
+    if (firstIdxOnSide >= 0) {
+      handleSelectTrackIndex(firstIdxOnSide);
     }
   };
 
@@ -723,29 +778,65 @@ export default function RecordDrawer({
             {/* Interactive Turntable Platter */}
             <div className="turntable-stage">
             <div className="turntable-plinth">
-              <div className="turntable-sleeve-mini">
+              <button
+                type="button"
+                className="turntable-sleeve-mini turntable-sleeve-btn"
+                onClick={() => {
+                  setSleeveFlipped(false);
+                  setSleeveViewerOpen(true);
+                }}
+                aria-label="Inspect & flip album sleeve"
+                title="Tap to view & flip sleeve"
+              >
                 <SleeveArtwork record={record} showLabelText={false} />
-              </div>
+              </button>
 
               <button
                 type="button"
-                className="turntable-platter turntable-platter-btn"
+                className={`turntable-platter turntable-platter-btn ${
+                  isFlippingDisc ? 'is-flipping' : ''
+                }`}
                 onClick={() => setIsFullScreen(true)}
                 aria-label="Open full-screen vinyl player"
                 title="Open full-screen vinyl player"
               >
-                <VinylDisc record={record} spinning={isSpinning} size="lg" />
+                <VinylDisc
+                  record={record}
+                  side={activeSide}
+                  spinning={isSpinning}
+                  size="lg"
+                />
               </button>
 
-              <button
-                type="button"
-                className="turntable-expand-btn"
-                onClick={() => setIsFullScreen(true)}
-                aria-label="Full-screen vinyl player"
-                title="Full-screen vinyl player"
-              >
-                <Maximize2 size={14} />
-              </button>
+              <div className="turntable-corner-tools">
+                <button
+                  type="button"
+                  className="turntable-mini-btn"
+                  onClick={() => setIsFullScreen(true)}
+                  aria-label="Full-screen vinyl player"
+                  title="Full-screen player"
+                >
+                  <Maximize2 size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="turntable-mini-btn"
+                  onClick={handleFlipRecord}
+                  aria-label={`Flip to Side ${activeSide === 'A' ? 'B' : 'A'}`}
+                  title={`Flip to Side ${activeSide === 'A' ? 'B' : 'A'}`}
+                >
+                  <RefreshCw size={13} />
+                </button>
+                <button
+                  type="button"
+                  className={`turntable-mini-btn ${analogEnabled ? 'is-on' : ''}`}
+                  onClick={handleToggleAnalogSound}
+                  aria-label={analogEnabled ? 'Mute vinyl crackle' : 'Enable vinyl crackle'}
+                  title={analogEnabled ? 'Vinyl crackle: ON' : 'Vinyl crackle: OFF'}
+                >
+                  {analogEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
+                </button>
+              </div>
 
               <div
                 className={`tonearm ${isSpinning ? 'is-playing' : ''}`}
@@ -1000,30 +1091,55 @@ export default function RecordDrawer({
                   ? 'LOADING…'
                   : isSpinning
                     ? `SIDE ${activeSide} · 33⅓ RPM`
-                    : 'STANDBY'}
+                    : `SIDE ${activeSide} · STANDBY`}
               </span>
             </div>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => setIsFullScreen(false)}
-              aria-label="Exit full-screen vinyl player"
-              title="Exit full screen"
-            >
-              <Minimize2 size={17} />
-            </button>
+            <div className="fs-top-actions">
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={handleFlipRecord}
+                aria-label={`Flip to Side ${activeSide === 'A' ? 'B' : 'A'}`}
+                title={`Flip to Side ${activeSide === 'A' ? 'B' : 'A'}`}
+              >
+                <RefreshCw size={15} />
+              </button>
+              <button
+                type="button"
+                className={`icon-btn ${analogEnabled ? 'is-active-soft' : ''}`}
+                onClick={handleToggleAnalogSound}
+                aria-label={analogEnabled ? 'Mute vinyl crackle' : 'Enable vinyl crackle'}
+                title={analogEnabled ? 'Vinyl crackle: ON' : 'Vinyl crackle: OFF'}
+              >
+                {analogEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setIsFullScreen(false)}
+                aria-label="Exit full-screen vinyl player"
+                title="Exit full screen"
+              >
+                <Minimize2 size={16} />
+              </button>
+            </div>
           </header>
 
           <div className="fs-body">
             <div className="fs-turntable-stage">
               <button
                 type="button"
-                className="fs-platter"
+                className={`fs-platter ${isFlippingDisc ? 'is-flipping' : ''}`}
                 onClick={handleToggleSpin}
                 aria-label={isSpinning ? 'Lift needle and pause' : 'Drop needle and play'}
                 title={isSpinning ? 'Tap to lift needle & pause' : 'Tap to drop needle & play'}
               >
-                <VinylDisc record={record} spinning={isSpinning} size="lg" />
+                <VinylDisc
+                  record={record}
+                  side={activeSide}
+                  spinning={isSpinning}
+                  size="lg"
+                />
               </button>
 
               <div
@@ -1135,6 +1251,97 @@ export default function RecordDrawer({
                 </a>
               </div>
             </footer>
+          </div>
+        </div>
+      )}
+      {/* 3D Flippable Front / Back Sleeve Viewer */}
+      {sleeveViewerOpen && (
+        <div
+          className="modal-backdrop sleeve-viewer-backdrop"
+          onClick={() => setSleeveViewerOpen(false)}
+          role="presentation"
+        >
+          <div
+            className="sleeve-viewer"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${record.title} album sleeve`}
+          >
+            <div className="sleeve-viewer-head">
+              <span className="mono-label">
+                {sleeveFlipped ? 'BACK JACKET' : 'FRONT SLEEVE'}
+              </span>
+              <div className="sleeve-viewer-btns">
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={() => setSleeveFlipped((prev) => !prev)}
+                >
+                  <RefreshCw size={13} />
+                  Flip Sleeve
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setSleeveViewerOpen(false)}
+                  aria-label="Close sleeve viewer"
+                >
+                  <X size={17} />
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className={`sleeve-flip-card ${sleeveFlipped ? 'is-flipped' : ''}`}
+              onClick={() => setSleeveFlipped((prev) => !prev)}
+              aria-label="Flip album sleeve"
+            >
+              <div className="sleeve-flip-face sleeve-flip-front">
+                <SleeveArtwork record={record} />
+              </div>
+
+              <div className="sleeve-flip-face sleeve-flip-back">
+                {record.backCoverUrl ? (
+                  <img
+                    src={record.backCoverUrl}
+                    alt={`${record.title} back cover`}
+                    className="sleeve-back-photo"
+                  />
+                ) : (
+                  <div className="sleeve-back-generated">
+                    <div className="sleeve-back-top">
+                      <span>{record.label || 'LP'}</span>
+                      <span className="mono">{record.catalogNumber || record.year}</span>
+                    </div>
+                    <div className="sleeve-back-center">
+                      <h3>{record.title}</h3>
+                      <p className="sleeve-back-artist">{record.artist}</p>
+                      {record.edition && <p className="sleeve-back-edition">{record.edition}</p>}
+                      {sides.length > 0 && (
+                        <div className="sleeve-back-tracks">
+                          {sides.slice(0, 2).map((side) => (
+                            <div key={side}>
+                              <div className="side-heading">Side {side}</div>
+                              {groupedTracks[side].slice(0, 6).map((t, i) => (
+                                <div key={i} className="sleeve-back-track-line">
+                                  <span>{t.title}</span>
+                                  <span className="mono">{t.duration}</span>
+                                </div>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="sleeve-back-foot">
+                      {record.notes || 'Tap Edit to upload a back cover or gatefold photo.'}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </button>
           </div>
         </div>
       )}

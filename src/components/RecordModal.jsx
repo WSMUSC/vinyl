@@ -7,6 +7,7 @@ import {
   KeyRound,
   Loader2,
   Plus,
+  ScanBarcode,
   Search,
   Star,
   Trash2,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import SleeveArtwork from './SleeveArtwork';
 import VinylDisc from './VinylDisc';
+import BarcodeScannerModal from './BarcodeScannerModal';
 import {
   ART_STYLES,
   CONDITION_OPTIONS,
@@ -34,6 +36,7 @@ import {
   fetchDiscogsReleaseDetails,
   getDiscogsToken,
   saveDiscogsToken,
+  searchDiscogsByBarcode,
   searchDiscogsVinyl,
 } from '../utils/discogsSearch';
 
@@ -56,7 +59,9 @@ function createEmptyRecord(defaultStatus = 'owned') {
     playCount: 0,
     lastPlayed: '',
     coverUrl: '',
+    backCoverUrl: '',
     vinylImageUrl: '',
+    vinylImageUrlB: '',
     streamUrl: '',
     artStyle: 'bluenote',
     palette: ['#16273d', '#3c6e9c', '#e8d8be'],
@@ -94,6 +99,8 @@ export default function RecordModal({
   const [discogsTotalPages, setDiscogsTotalPages] = useState(1);
   const [discogsTotalItems, setDiscogsTotalItems] = useState(0);
   const [discogsPhotos, setDiscogsPhotos] = useState([]);
+  const [photoTarget, setPhotoTarget] = useState('vinylA'); // 'vinylA' | 'vinylB' | 'cover' | 'backCover'
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [discogsSearching, setDiscogsSearching] = useState(false);
   const [discogsLoadingId, setDiscogsLoadingId] = useState(null);
   const [discogsError, setDiscogsError] = useState('');
@@ -119,6 +126,8 @@ export default function RecordModal({
     setDiscogsTotalPages(1);
     setDiscogsTotalItems(0);
     setDiscogsPhotos([]);
+    setPhotoTarget('vinylA');
+    setScannerOpen(false);
     setDiscogsError('');
     setDiscogsSearching(false);
     setDiscogsLoadingId(null);
@@ -225,15 +234,45 @@ export default function RecordModal({
     }
   };
 
-  const handleVinylPhotoUpload = async (e) => {
+  const handleVinylPhotoUpload = async (e, targetKey = 'vinylImageUrl') => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadError('');
     try {
       const dataUrl = await compressImageFile(file);
-      updateField('vinylImageUrl', dataUrl);
+      updateField(targetKey, dataUrl);
     } catch (err) {
-      setUploadError(err.message || 'Could not process vinyl photo.');
+      setUploadError(err.message || 'Could not process image.');
+    }
+  };
+
+  const handleBarcodeDetected = async (barcode) => {
+    setScannerOpen(false);
+    setDiscogsOpen(true);
+    setDiscogsQuery(barcode);
+    if (!discogsToken) {
+      setDiscogsError(`Scanned barcode ${barcode}. Connect your free Discogs token below to look it up.`);
+      return;
+    }
+    setDiscogsSearching(true);
+    setDiscogsError('');
+    setDiscogsPhotos([]);
+    try {
+      const { items, page, totalPages, totalItems } = await searchDiscogsByBarcode(
+        barcode,
+        discogsToken,
+      );
+      setDiscogsResults(items);
+      setDiscogsPage(page);
+      setDiscogsTotalPages(totalPages);
+      setDiscogsTotalItems(totalItems);
+      if (items.length === 0) {
+        setDiscogsError(`No vinyl pressings matched barcode ${barcode} on Discogs.`);
+      }
+    } catch (err) {
+      setDiscogsError(err.message || 'Barcode lookup failed.');
+    } finally {
+      setDiscogsSearching(false);
     }
   };
 
@@ -296,11 +335,16 @@ export default function RecordModal({
         const editionParts = [details.pressingText, details.country].filter(Boolean).join(' · ');
         setForm((prev) => ({
           ...prev,
+          title: prev.title || details.title || '',
+          artist: prev.artist || details.artist || '',
+          genre: prev.genre || details.genre || '',
+          coverUrl: prev.coverUrl || details.coverUrl || '',
           label: details.label || prev.label,
           catalogNumber: details.catalogNumber || prev.catalogNumber,
           year: details.year || prev.year,
           edition: editionParts || prev.edition,
           vinylColor: details.suggestedColor || prev.vinylColor,
+          tracks: prev.tracks.length > 0 ? prev.tracks : details.tracks || [],
         }));
         setDiscogsPhotos(details.images || []);
         setDiscogsResults([]);
@@ -365,7 +409,9 @@ export default function RecordModal({
       label: form.label.trim(),
       edition: form.edition.trim(),
       catalogNumber: form.catalogNumber.trim(),
+      backCoverUrl: (form.backCoverUrl || '').trim(),
       vinylImageUrl: form.vinylImageUrl.trim(),
+      vinylImageUrlB: (form.vinylImageUrlB || '').trim(),
       streamUrl: form.streamUrl.trim(),
       notes: form.notes.trim(),
       addedAt: initialRecord?.addedAt || new Date().toISOString().slice(0, 10),
@@ -423,6 +469,16 @@ export default function RecordModal({
                   disabled={amSearching || !amQuery.trim()}
                 >
                   {amSearching ? <Loader2 size={14} className="spin-slow" /> : 'Search'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  onClick={() => setScannerOpen(true)}
+                  title="Scan vinyl barcode with camera"
+                  aria-label="Scan vinyl barcode"
+                >
+                  <ScanBarcode size={15} />
+                  <span>Scan</span>
                 </button>
               </div>
 
@@ -734,23 +790,62 @@ export default function RecordModal({
 
                       {discogsPhotos.length > 0 && (
                         <div className="discogs-photos-wrap">
-                          <div className="discogs-photos-label">
-                            Tap a disc photo to use on the turntable:
+                          <div className="discogs-photo-target-bar">
+                            <span className="discogs-photos-label">Tap a photo to set as:</span>
+                            <div className="discogs-target-pills">
+                              {[
+                                ['vinylA', 'Side A Disc'],
+                                ['vinylB', 'Side B Disc'],
+                                ['cover', 'Front Cover'],
+                                ['backCover', 'Back Cover'],
+                              ].map(([key, label]) => (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  className={`target-pill ${photoTarget === key ? 'is-active' : ''}`}
+                                  onClick={() => setPhotoTarget(key)}
+                                >
+                                  {label}
+                                </button>
+                              ))}
+                            </div>
                           </div>
                           <div className="discogs-photos-strip">
-                            {discogsPhotos.map((img, i) => (
-                              <button
-                                key={i}
-                                type="button"
-                                className={`discogs-photo-btn ${
-                                  form.vinylImageUrl === img.uri ? 'is-active' : ''
-                                }`}
-                                onClick={() => updateField('vinylImageUrl', img.uri)}
-                                title="Use as spinning vinyl disc"
-                              >
-                                <img src={img.thumb} alt="" />
-                              </button>
-                            ))}
+                            {discogsPhotos.map((img, i) => {
+                              const currentVal =
+                                photoTarget === 'vinylA'
+                                  ? form.vinylImageUrl
+                                  : photoTarget === 'vinylB'
+                                    ? form.vinylImageUrlB
+                                    : photoTarget === 'cover'
+                                      ? form.coverUrl
+                                      : form.backCoverUrl;
+                              return (
+                                <button
+                                  key={i}
+                                  type="button"
+                                  className={`discogs-photo-btn ${
+                                    photoTarget === 'cover' || photoTarget === 'backCover'
+                                      ? 'is-square'
+                                      : ''
+                                  } ${currentVal === img.uri ? 'is-active' : ''}`}
+                                  onClick={() => {
+                                    const field =
+                                      photoTarget === 'vinylA'
+                                        ? 'vinylImageUrl'
+                                        : photoTarget === 'vinylB'
+                                          ? 'vinylImageUrlB'
+                                          : photoTarget === 'cover'
+                                            ? 'coverUrl'
+                                            : 'backCoverUrl';
+                                    updateField(field, img.uri);
+                                  }}
+                                  title="Assign photo"
+                                >
+                                  <img src={img.thumb} alt="" />
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
                       )}
@@ -884,7 +979,7 @@ export default function RecordModal({
 
                 <div className="field-row two-col">
                   <div className="field-group">
-                    <label htmlFor="rec-cover-url">Cover Image URL</label>
+                    <label htmlFor="rec-cover-url">Front Cover URL</label>
                     <input
                       id="rec-cover-url"
                       type="url"
@@ -894,13 +989,58 @@ export default function RecordModal({
                     />
                   </div>
                   <div className="field-group">
-                    <label htmlFor="rec-vinyl-url">Vinyl Disc Image URL</label>
+                    <div className="vinyl-color-head">
+                      <label htmlFor="rec-back-url">Back / Gatefold Cover</label>
+                      <label className="discogs-lookup-link" style={{ cursor: 'pointer' }}>
+                        Upload
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => handleVinylPhotoUpload(e, 'backCoverUrl')}
+                          hidden
+                        />
+                      </label>
+                    </div>
+                    <input
+                      id="rec-back-url"
+                      type="url"
+                      placeholder="https://... (or upload)"
+                      value={(form.backCoverUrl || '').startsWith('data:') ? '' : form.backCoverUrl || ''}
+                      onChange={(e) => updateField('backCoverUrl', e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="field-row two-col">
+                  <div className="field-group">
+                    <label htmlFor="rec-vinyl-url">Side A Disc Image URL</label>
                     <input
                       id="rec-vinyl-url"
                       type="url"
                       placeholder="https://..."
                       value={form.vinylImageUrl.startsWith('data:') ? '' : form.vinylImageUrl}
                       onChange={(e) => updateField('vinylImageUrl', e.target.value)}
+                    />
+                  </div>
+                  <div className="field-group">
+                    <div className="vinyl-color-head">
+                      <label htmlFor="rec-vinyl-b-url">Side B Disc Photo</label>
+                      <label className="discogs-lookup-link" style={{ cursor: 'pointer' }}>
+                        Upload
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => handleVinylPhotoUpload(e, 'vinylImageUrlB')}
+                          hidden
+                        />
+                      </label>
+                    </div>
+                    <input
+                      id="rec-vinyl-b-url"
+                      type="url"
+                      placeholder="https://... (or upload)"
+                      value={(form.vinylImageUrlB || '').startsWith('data:') ? '' : form.vinylImageUrlB || ''}
+                      onChange={(e) => updateField('vinylImageUrlB', e.target.value)}
                     />
                   </div>
                 </div>
@@ -1026,6 +1166,12 @@ export default function RecordModal({
           </footer>
         </form>
       </div>
+
+      <BarcodeScannerModal
+        isOpen={scannerOpen}
+        onDetected={handleBarcodeDetected}
+        onClose={() => setScannerOpen(false)}
+      />
     </div>
   );
 }

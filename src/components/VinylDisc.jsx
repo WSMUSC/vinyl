@@ -2,6 +2,7 @@ import { VINYL_COLORS, pickDeterministicPalette } from '../utils/vinylThemes';
 
 export default function VinylDisc({
   record,
+  side = 'A',
   spinning = false,
   size = 'md',
   className = '',
@@ -13,7 +14,13 @@ export default function VinylDisc({
       : pickDeterministicPalette(`${record.artist}-${record.title}`);
   const [deepColor, primaryColor, accentColor] = palette;
   const effect = colorMeta.effect || 'solid';
-  const hasCustomVinylPhoto = Boolean(record.vinylImageUrl);
+
+  const sideUpper = String(side || 'A').toUpperCase();
+  const activeVinylPhoto =
+    sideUpper === 'B' && record.vinylImageUrlB
+      ? record.vinylImageUrlB
+      : record.vinylImageUrl || '';
+  const hasCustomVinylPhoto = Boolean(activeVinylPhoto);
   const isPictureDisc = !hasCustomVinylPhoto && effect === 'picture' && Boolean(record.coverUrl);
   const isAutoMatch = !hasCustomVinylPhoto && effect === 'auto';
 
@@ -35,7 +42,7 @@ export default function VinylDisc({
     >
       {hasCustomVinylPhoto ? (
         <>
-          <img src={record.vinylImageUrl} alt="" className="vinyl-custom-photo" />
+          <img src={activeVinylPhoto} alt="" className="vinyl-custom-photo" />
           <div className="vinyl-grooves vinyl-grooves--subtle" />
           <div className="vinyl-sheen" />
           <span className="vinyl-photo-spindle" />

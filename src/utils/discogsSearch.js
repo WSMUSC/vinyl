@@ -94,6 +94,46 @@ export async function searchDiscogsVinyl(query, token, page = 1) {
   };
 }
 
+export async function searchDiscogsByBarcode(barcode, token) {
+  const code = String(barcode || '').replace(/\s+/g, '').trim();
+  const tok = (token || '').trim();
+  if (!code) return { items: [], page: 1, totalPages: 1, totalItems: 0 };
+  if (!tok) throw new Error('Connect your free Discogs token to look up scanned barcodes.');
+
+  const url = `https://api.discogs.com/database/search?barcode=${encodeURIComponent(
+    code,
+  )}&type=release&format=vinyl&per_page=15&token=${encodeURIComponent(tok)}`;
+
+  const res = await fetch(url, { mode: 'cors', credentials: 'omit' });
+  if (res.status === 401) {
+    throw new Error('Invalid Discogs token. Check your token at discogs.com/settings/developers.');
+  }
+  if (!res.ok) {
+    throw new Error(`Discogs barcode lookup error (HTTP ${res.status}).`);
+  }
+  const data = await res.json();
+  const rawItems = Array.isArray(data?.results) ? data.results : [];
+  const pagination = data?.pagination || {};
+
+  const items = rawItems.map((item) => ({
+    id: item.id,
+    title: item.title || '',
+    year: item.year ? Number(item.year) : null,
+    country: item.country || '',
+    label: Array.isArray(item.label) ? item.label[0] || '' : '',
+    catno: item.catno || '',
+    formats: Array.isArray(item.format) ? item.format.join(', ') : '',
+    thumb: item.thumb || item.cover_image || '',
+  }));
+
+  return {
+    items,
+    page: pagination.page || 1,
+    totalPages: pagination.pages || 1,
+    totalItems: pagination.items || items.length,
+  };
+}
+
 export async function fetchDiscogsReleaseDetails(releaseId, token) {
   const tok = (token || '').trim();
   if (!releaseId || !tok) return null;
@@ -126,14 +166,42 @@ export async function fetchDiscogsReleaseDetails(releaseId, token) {
         }))
     : [];
 
+  const artistNames = Array.isArray(data?.artists)
+    ? data.artists
+        .map((a) => (a?.name || '').replace(/\s*\(\d+\)$/, ''))
+        .filter(Boolean)
+        .join(', ')
+    : '';
+
+  const rawTracks = Array.isArray(data?.tracklist) ? data.tracklist : [];
+  const tracks = rawTracks
+    .filter((t) => t?.type_ !== 'heading' && t?.title)
+    .map((t, idx) => {
+      const pos = String(t.position || '').trim();
+      const sideMatch = pos.match(/^([A-D])/i);
+      const side = sideMatch ? sideMatch[1].toUpperCase() : idx < rawTracks.length / 2 ? 'A' : 'B';
+      return {
+        side,
+        number: pos || `${side}${idx + 1}`,
+        title: t.title,
+        duration: t.duration || '',
+        previewUrl: '',
+      };
+    });
+
   return {
     id: data.id,
+    title: data.title || '',
+    artist: artistNames,
+    genre: Array.isArray(data?.genres) ? data.genres[0] || '' : '',
     label: firstLabel?.name || '',
     catalogNumber: firstLabel?.catno && firstLabel.catno !== 'none' ? firstLabel.catno : '',
     year: data.year ? Number(data.year) : null,
     country: data.country || '',
     pressingText,
     suggestedColor: mapDiscogsColorToPreset(`${pressingText} ${formatDesc}`),
+    coverUrl: images[0]?.uri || '',
     images,
+    tracks,
   };
 }
