@@ -186,33 +186,74 @@ export async function fetchAlbumDetails(album) {
   return { tracks };
 }
 
-/**
- * On-demand preview audio lookup for records whose tracks don't yet have a previewUrl.
- */
-export async function lookupTrackPreviewUrl(artist = '', trackTitle = '') {
-  const q = `${artist} ${trackTitle}`.trim();
-  if (!q) return '';
+function cleanTrackTitle(title = '') {
+  return title
+    .replace(/\s*[\(\[][^\)\]]*(?:feat\.|ft\.|remaster|deluxe|version|live|edit|mix|mono|stereo|bonus)[^\)\]]*[\)\]]/gi, '')
+    .replace(/\s*-\s*(?:remaster|live|radio edit|mono|stereo).*$/i, '')
+    .trim();
+}
 
-  try {
-    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(
-      q,
-    )}&media=music&entity=song&limit=3`;
-    const data = await fetchItunesJson(url);
-    const match = (data?.results || []).find((r) => r.previewUrl);
-    if (match?.previewUrl) return match.previewUrl;
-  } catch {
-    // Fallback to Deezer JSONP (iOS-safe)
+/**
+ * Deezer preview URLs contain a short-lived signed `exp=` token that expires
+ * after ~15 minutes. Detect expired/expiring URLs so we fetch a fresh one.
+ */
+export function isPreviewUrlExpired(url = '') {
+  if (!url || typeof url !== 'string') return true;
+  if (url.includes('dzcdn.net') || url.includes('hdnea=')) {
+    const match = url.match(/exp=(\d+)/);
+    if (!match) return true;
+    const expSec = Number(match[1]);
+    return Date.now() / 1000 >= expSec - 30;
+  }
+  return false;
+}
+
+async function queryItunesPreview(query) {
+  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(
+    query,
+  )}&media=music&entity=song&limit=5`;
+  const data = await fetchItunesJson(url);
+  const match = (data?.results || []).find((r) => r.previewUrl);
+  return match?.previewUrl || '';
+}
+
+async function queryDeezerPreview(query) {
+  const dzUrl = `https://api.deezer.com/search/track?q=${encodeURIComponent(
+    query,
+  )}&limit=5&output=jsonp`;
+  const dzData = await fetchJsonp(dzUrl, 'callback');
+  const dzMatch = (dzData?.data || []).find((r) => r.preview);
+  return dzMatch?.preview || '';
+}
+
+/**
+ * On-demand preview audio lookup with cleaned-title retries and iOS-safe Deezer fallback.
+ */
+export async function lookupTrackPreviewUrl(artist = '', trackTitle = '', albumTitle = '') {
+  const cleaned = cleanTrackTitle(trackTitle);
+  const queries = [
+    `${artist} ${trackTitle}`.trim(),
+    cleaned && cleaned !== trackTitle ? `${artist} ${cleaned}`.trim() : '',
+    albumTitle ? `${artist} ${albumTitle}`.trim() : '',
+  ].filter(Boolean);
+
+  for (const q of queries) {
+    try {
+      const itunesUrl = await queryItunesPreview(q);
+      if (itunesUrl) return itunesUrl;
+    } catch {
+      // iTunes may be blocked on iOS standalone PWA — fall through to Deezer
+      break;
+    }
   }
 
-  try {
-    const dzUrl = `https://api.deezer.com/search/track?q=${encodeURIComponent(
-      q,
-    )}&limit=3&output=jsonp`;
-    const dzData = await fetchJsonp(dzUrl, 'callback');
-    const dzMatch = (dzData?.data || []).find((r) => r.preview);
-    if (dzMatch?.preview) return dzMatch.preview;
-  } catch {
-    // No preview available
+  for (const q of queries) {
+    try {
+      const dzUrl = await queryDeezerPreview(q);
+      if (dzUrl) return dzUrl;
+    } catch {
+      // Try next query
+    }
   }
 
   return '';

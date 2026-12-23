@@ -21,7 +21,7 @@ import SleeveArtwork from './SleeveArtwork';
 import VinylDisc from './VinylDisc';
 import { VINYL_COLORS } from '../utils/vinylThemes';
 import { buildSearchLinks, parseStreamEmbed } from '../utils/streamEmbed';
-import { lookupTrackPreviewUrl } from '../utils/appleMusicSearch';
+import { isPreviewUrlExpired, lookupTrackPreviewUrl } from '../utils/appleMusicSearch';
 
 const MEDLEY_CROSSFADE_SEC = 1.5;
 const TRIGGER_BEFORE_END_SEC = 1.8;
@@ -173,13 +173,22 @@ export default function RecordDrawer({
   );
 
   const resolvePreviewUrl = useCallback(
-    async (track) => {
+    async (track, forceFresh = false) => {
       if (!record) return '';
       const trackTitle = track?.title || record.title;
       const cacheKey = `${record.id}::${trackTitle}`;
-      if (track?.previewUrl) return track.previewUrl;
-      if (previewCacheRef.current[cacheKey]) return previewCacheRef.current[cacheKey];
-      const url = await lookupTrackPreviewUrl(record.artist, trackTitle);
+
+      if (!forceFresh) {
+        if (track?.previewUrl && !isPreviewUrlExpired(track.previewUrl)) {
+          return track.previewUrl;
+        }
+        const cached = previewCacheRef.current[cacheKey];
+        if (cached && !isPreviewUrlExpired(cached)) {
+          return cached;
+        }
+      }
+
+      const url = await lookupTrackPreviewUrl(record.artist, trackTitle, record.title);
       if (url) previewCacheRef.current[cacheKey] = url;
       return url || '';
     },
@@ -284,18 +293,19 @@ export default function RecordDrawer({
         }
       }
 
-      // Use pre-buffered standby deck if it already has this exact track loaded!
+      // Use pre-buffered standby deck if it already has this exact track loaded and non-expired!
       const isPreloaded =
         preloadedDeckRef.current.deck === nextDeckName &&
         preloadedDeckRef.current.idx === idx &&
         Boolean(preloadedDeckRef.current.url) &&
+        !isPreviewUrlExpired(preloadedDeckRef.current.url) &&
         nextDeck.src === preloadedDeckRef.current.url;
 
       let url = isPreloaded ? preloadedDeckRef.current.url : '';
       if (!url) {
         setAudioLoading(true);
         try {
-          url = await resolvePreviewUrl(targetTrack);
+          url = await resolvePreviewUrl(targetTrack, false);
         } finally {
           setAudioLoading(false);
         }
@@ -325,7 +335,24 @@ export default function RecordDrawer({
           }
         }
 
-        await nextDeck.play();
+        try {
+          await nextDeck.play();
+        } catch (playErr) {
+          // If the saved URL failed/expired (e.g. 403), force a fresh lookup and retry once
+          if (playErr?.name !== 'AbortError' && isSpinningRef.current) {
+            const freshUrl = await resolvePreviewUrl(targetTrack, true);
+            if (freshUrl && freshUrl !== url) {
+              nextDeck.src = freshUrl;
+              nextDeck.load();
+              nextDeck.currentTime = 0;
+              await nextDeck.play();
+            } else {
+              throw playErr;
+            }
+          } else {
+            throw playErr;
+          }
+        }
 
         activeDeckRef.current = nextDeckName;
         setSelectedTrackIndex(idx);
